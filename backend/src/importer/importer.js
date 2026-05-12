@@ -116,7 +116,20 @@ async function importWithRawTable(conn, rows, mapping, importId) {
   // clean tabloya raw_id ekle (sırayla eşleştir — aynı transaction, sıra garantili)
   const cleanColumns = ['raw_id', ...columns.map((c) => c.db)];
   const cleanRows = cleanMapped.map((row, i) => ({ raw_id: minId + i, ...row }));
-  await batchInsert(conn, cleanTable, cleanRows, cleanColumns);
+
+  const { duplicateStrategy } = mapping;
+  if (duplicateStrategy === 'date_range' || duplicateStrategy === 'ignore') {
+    // INSERT IGNORE — zaten var olan satırlar sessizce atlanır
+    for (let i = 0; i < cleanRows.length; i += BATCH_SIZE) {
+      const batch = cleanRows.slice(i, i + BATCH_SIZE);
+      const placeholders = batch.map(() => `(${cleanColumns.map(() => '?').join(', ')})`).join(', ');
+      const values = batch.flatMap((row) => cleanColumns.map((col) => row[col] !== undefined ? row[col] : null));
+      const sql = `INSERT IGNORE INTO \`${cleanTable}\` (${cleanColumns.map((c) => `\`${c}\``).join(', ')}) VALUES ${placeholders}`;
+      await conn.execute(sql, values);
+    }
+  } else {
+    await batchInsert(conn, cleanTable, cleanRows, cleanColumns);
+  }
 
   return { successRows: validRows.length, errorRows: invalidRows.length };
 }
