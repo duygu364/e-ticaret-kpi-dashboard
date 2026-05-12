@@ -393,6 +393,10 @@ function PreviewStep({ importRecord, previewData, onCommit, onRollback, onBack }
           </p>
           <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
             <div>
+              <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Toplam Satır</p>
+              <p style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)' }}>{result.totalRows ?? 0}</p>
+            </div>
+            <div>
               <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Başarılı Satır</p>
               <p style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-success)' }}>{result.successRows ?? 0}</p>
             </div>
@@ -400,6 +404,16 @@ function PreviewStep({ importRecord, previewData, onCommit, onRollback, onBack }
               <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Hatalı Satır</p>
               <p style={{ fontSize: 24, fontWeight: 700, color: result.errorRows > 0 ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>{result.errorRows ?? 0}</p>
             </div>
+            {result.durationMs != null && (
+              <div>
+                <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Yüklenme Süresi</p>
+                <p style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                  {result.durationMs < 1000
+                    ? `${result.durationMs} ms`
+                    : `${(result.durationMs / 1000).toFixed(1)} s`}
+                </p>
+              </div>
+            )}
           </div>
           <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 12 }}>
             KPI yeniden hesaplama arka planda başlatıldı.

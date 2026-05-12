@@ -244,6 +244,7 @@ async function commit(req, res, next) {
     // Tam parse
     const { rows } = await parseFile(filePath, Infinity);
 
+    const startMs = Date.now();
     let result;
     try {
       result = await runImport({ rows, mapping, importId: imp.id });
@@ -277,7 +278,7 @@ async function commit(req, res, next) {
       link: '/import'
     });
 
-    res.json(success(result));
+    res.json(success({ ...result, durationMs: Date.now() - startMs }));
   } catch (err) {
     next(err);
   }
