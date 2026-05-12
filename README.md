@@ -93,9 +93,9 @@ docker-compose up -d
 
 | Rol | E-posta | Şifre |
 |---|---|---|
-| Admin | admin@sporthink.com.tr | 123456 |
-| Pazarlama | marketing@sporthink.com.tr | 123456 |
-| Viewer | viewer@sporthink.com.tr | 123456 |
+| Admin | admin@sporthink.com | 123456 |
+| Pazarlama | dtepekoylu@gmail.com | 123456 |
+| Viewer | viewer@test.com | 123456 |
 
 ---
 
