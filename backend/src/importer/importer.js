@@ -163,6 +163,16 @@ async function importDirectToClean(conn, rows, mapping, importId) {
                    ON DUPLICATE KEY UPDATE ${updateClause}`;
       await conn.execute(sql, values);
     }
+  } else if (duplicateStrategy === 'date_range' || duplicateStrategy === 'ignore') {
+    // INSERT IGNORE — zaman serisi tablolar için (ga4_traffic, meta_ads, google_ads)
+    // Daha önce yüklenmiş satırlar sessizce atlanır, rollback olmaz
+    for (let i = 0; i < cleanMapped.length; i += BATCH_SIZE) {
+      const batch = cleanMapped.slice(i, i + BATCH_SIZE);
+      const placeholders = batch.map(() => `(${cleanColumns.map(() => '?').join(', ')})`).join(', ');
+      const values = batch.flatMap((row) => cleanColumns.map((col) => row[col] !== undefined ? row[col] : null));
+      const sql = `INSERT IGNORE INTO \`${cleanTable}\` (${cleanColumns.map((c) => `\`${c}\``).join(', ')}) VALUES ${placeholders}`;
+      await conn.execute(sql, values);
+    }
   } else {
     // Standart INSERT (pk duplicate → hata → transaction rollback eder)
     await batchInsert(conn, cleanTable, cleanMapped, cleanColumns);
