@@ -3,11 +3,103 @@
 ## Güncel Durum
 
 **Aktif Faz:** Tamamlandı ✅
-**Genel İlerleme:** 14/14 faz tamamlandı
-**Son Güncelleme:** 2026-04-25
+**Genel İlerleme:** 14/14 faz + v2 iyileştirmeleri tamamlandı
+**Son Güncelleme:** 2026-05-12
 
 > **v2 İyileştirmeler:** 14 faz sonrası yapılan sistem düzeltmeleri, güvenlik, responsive ve yeni özellikler
-> `v2/PROCESS_V2.md` dosyasında takip edilmektedir.
+> `v2/PROCESS_V2.md` dosyasında takip edilmektedir (BLOK1–7 tamamlandı).
+
+---
+
+## Post-Faz14 Geliştirmeler ✅
+
+Tamamlanma: 2026-04-26 → 2026-05-12
+
+### Backend Genişlemeleri
+
+**Products API** (`/api/v1/products`)
+- `GET /products/performance` — tarih, marka, kategori, sort_by filtreleriyle ürün bazlı performans
+- `GET /products/brands` — marka bazlı özet (ciro, satış adedi, purchase_rate)
+- `GET /products/brand-list` + `/category-list` — filtre dropdown için liste endpointleri
+- `models/product.js` — `agg_product_performance` üzerinden sorgular
+
+**Auth Genişlemesi**
+- Davet akışı: `status: 'invited'` → kullanıcıya e-posta + setup linki
+- `POST /auth/setup-password/:token` — şifre kurulum endpoint'i
+- `POST /auth/forgot-password` + `/reset-password/:token` — sıfırlama akışı
+- `users.status` alanı: `active | invited | suspended`
+- Rate limiting: auth endpoint'lerinde 10 deneme / 15 dakika
+
+**Dinamik RBAC**
+- `roles` + `role_page_permissions` tabloları oluşturuldu
+- `GET|POST|PUT|DELETE /api/v1/roles` — rol yönetimi
+- `GET|POST|PUT|DELETE /api/v1/users` — kullanıcı yönetimi (admin only)
+- Sistem rolleri (admin, viewer) değiştirilemez; özel roller (marketing, ecommerce, manager) yönetilebilir
+
+**Bildirim Sistemi**
+- `notifications` tablosu, `models/notification.js`
+- `GET|POST|PATCH /api/v1/notifications` — bildirim okuma/silme
+- Import commit sonrası başarı/hata bildirimi
+- ROAS %20+ düşüşünde otomatik uyarı (`runner.js` → `checkRoasThreshold()`)
+
+**Model Katmanı Yeniden Yapılanması**
+- `models/dashboard.js`, `kpi.js`, `log.js`, `segment.js`, `view.js`, `exportData.js` oluşturuldu
+- Controller'lardaki ham SQL model katmanına taşındı
+- `routes/v1/campaigns.js` ayrı route dosyasına çıkarıldı
+
+**Integrations**
+- `src/integrations/`: GA4, Meta Ads, Google Ads API adapter'ları (skeleton — production'a hazır)
+- `GET /api/v1/integrations` — bağlantı durumu endpoint'i
+
+**Docker**
+- `backend/Dockerfile`, `frontend/Dockerfile`, `nginx.conf`, `docker-compose.yml`
+- Production deploy'a hazır container yapısı
+
+### Frontend Genişlemeleri
+
+**Products Sayfası** (`/products`)
+- 3 sekme: Ürünler (SKU detay, marka/kategori filtresi) / Markalar / Kategori Pivot
+- `@tanstack/react-table` ile tam özellikli tablo (sıralama, filtreleme)
+- purchase_rate = items_purchased / items_viewed gösterimi
+
+**Auth Sayfaları**
+- `pages/ForgotPassword` — şifremi unuttum formu
+- `pages/SetupPassword` — davet linki üzerinden şifre kurulum
+
+**Bildirim Sistemi**
+- `NotificationContext` — global bildirim state
+- `NotificationDropdown` — header'da bildirim zili, okundu/okunmadı yönetimi
+
+**Settings Sayfası Yeniden Tasarımı**
+- Sekmeli yapı: Profil / Görünüm / Bildirimler / Rol & İzinler / Kullanıcı Yönetimi
+- `tabs/RoleManagement.jsx` — rol bazlı sayfa izinleri toggle matrisi
+- `tabs/UserManagement.jsx` — kullanıcı davet, askıya alma, rol değiştirme
+
+**Widget Yönetimi**
+- Tüm analitik sayfalarda "Sayfayı Özelleştir" → widget gizle/göster
+- Her sayfa kendi `localStorage` anahtarını kullanır
+
+**Excel Export**
+- `utils/exportExcel.js` — xlsx + file-saver entegrasyonu
+- Dashboard, Kanallar, Kampanyalar, Trafik, Funnel, Cohort, Products sayfalarında Excel butonu
+- Türkçe başlıklar, para/yüzde formatlaması
+
+**UI/UX İyileştirmeleri**
+- `channelColors.js` — tüm sayfalarda tutarlı kanal renk paleti
+- `ApiConnectionPanel` — Import sayfasında platform bağlantı durumu
+- Responsive hamburger menü (mobil)
+- Kampanya adı temizleme: `SP_Meta_`, `SP_Google_` önekleri UI'da gizleniyor
+- ROAS renk kodlaması: ≥5x yeşil, 2–5x sarı, <2x kırmızı
+- `formatCampaignName()`, `SearchableSelect`, `PeriodPicker`, `SegmentFilter` bileşenleri
+
+### Demo Verileri
+
+`database/fixtures/demo/` klasörüne eklendi:
+- `kanal_eslemesi_demo.csv` — 10 yeni platform eşlemesi (TikTok, Pinterest, Snapchat vb.)
+- `kampanyalar_q2_2025.csv` — 8 Q2 2025 kampanyası
+- `ga4_trafik_nisan2025_bulk.csv` — 1500 satır Nisan 2025 GA4 trafik verisi
+- `import_demo_data.js` — tüm demo dosyalarını pipeline üzerinden yükleyen script
+- `generate_ga4_bulk.js` — GA4 trafik veri üretici
 
 ---
 

@@ -516,3 +516,71 @@ Tüm sistem sayfaları çalışıyor + import akışı uçtan uca test edildi + 
 ### Tamamlanma Kriteri
 Tüm test senaryoları geçti + UX iyileştirmeleri tamamlandı + dokümantasyon güncel → Proje tamamlandı ✅
 
+---
+
+## Post-Faz14 Geliştirmeler ✅
+
+> Faz 14 sonrasında eklenen özellikler — roadmap dışında tamamlandı.
+
+### Backend
+
+#### Products API
+- [x] `routes/v1/products.js` + `controllers/productController.js` — liste, filtre, detay
+- [x] `models/product.js` — Sequelize model (basit CRUD için)
+- [x] Swagger dokümantasyonu eklendi
+
+#### Auth Genişletme
+- [x] Kullanıcı durumu: `active` / `invited` / `suspended` statüsü
+- [x] `POST /api/v1/auth/setup-password` — davet linki ile şifre belirleme
+- [x] `POST /api/v1/auth/forgot-password` — şifre sıfırlama akışı
+- [x] Rate limiter: auth endpoint'lerinde 10 deneme / 15 dakika
+
+#### Dinamik RBAC
+- [x] `roles` + `role_page_permissions` tabloları schema'ya eklendi
+- [x] `GET/POST /api/v1/roles` — rol yönetimi
+- [x] `GET/POST /api/v1/users` — kullanıcı yönetimi (admin only)
+- [x] `requireRole` middleware genişletildi — sayfa bazlı izin kontrolü
+
+#### Bildirim Sistemi
+- [x] `notifications` tablosu schema'ya eklendi
+- [x] ROAS eşiği alarm mekanizması (kampanya ROAS < threshold → bildirim oluştur)
+- [x] `GET /api/v1/notifications` — okunmamış bildirimler
+
+#### Model Katmanı Refactor
+- [x] `models/dashboard.js` — ham SQL sorguları controller'dan taşındı
+- [x] `models/kpi.js` — KPI sorguları model katmanına alındı
+- [x] `models/log.js` — log sorguları taşındı
+- [x] `models/segment.js` — segment sorguları taşındı
+- [x] `models/view.js` — view sorguları taşındı
+- [x] `models/exportData.js` — export sorguları taşındı
+
+#### Altyapı
+- [x] `docker-compose.yml` — MySQL + backend + frontend servisleri
+- [x] `backend/Dockerfile` + `frontend/Dockerfile` — production build
+- [x] `routes/v1/integrations.js` — API bağlantı iskelet (GA4, Meta, Google Ads)
+
+### Frontend
+
+#### Yeni Sayfalar & Bileşenler
+- [x] `pages/Products/` — ürün listesi, filtre (kategori/stok/fiyat), detay modal
+- [x] `pages/ForgotPassword/` — şifre sıfırlama formu
+- [x] `pages/SetupPassword/` — davet linki ile şifre belirleme formu
+
+#### Bildirim Sistemi
+- [x] `NotificationContext` — global bildirim state yönetimi
+- [x] `NotificationDropdown` — header'da zil ikonu, okunmamış badge
+
+#### Settings Yeniden Tasarımı
+- [x] Tab yapısı: Genel / Hesap / Bildirimler / API Bağlantıları / Widgetlar
+- [x] Widget yönetimi — dashboard widgetlarını aç/kapat, sıralama
+- [x] `ApiConnectionPanel` — GA4, Meta, Google Ads bağlantı durumu gösterimi
+
+#### Excel Export
+- [x] `xlsx` + `file-saver` bağımlılıkları eklendi
+- [x] Export sayfası — JSON yanı sıra Excel (.xlsx) formatında indirme
+
+#### UI İyileştirmeleri
+- [x] `channelColors.js` — kanal → renk eşlemesi, tüm grafiklerde tutarlı renkler
+- [x] Responsive hamburger menü — mobilde sidebar overlay olarak açılıyor
+- [x] KpiCard Δ fark gösterimi — mutlak fark + önceki dönem değeri + dönem etiketi
+

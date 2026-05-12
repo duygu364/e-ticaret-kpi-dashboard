@@ -1,0 +1,9 @@
+campaign_name,platform,campaign_type,objective,start_date,end_date,daily_budget,total_budget,target_audience,status
+SP_Meta_YazSezonu_Prospecting,meta,prospecting,awareness,2025-04-01,2025-06-30,1200.00,108000.00,18-45 spor ve outdoor meraklısı,active
+SP_Meta_YazSezonu_Retargeting,meta,retargeting,conversions,2025-04-01,2025-06-30,800.00,72000.00,site ziyaretçileri - 30 gün,active
+SP_Google_YazSezonu_Search,google,search,traffic,2025-04-01,2025-06-30,950.00,85500.00,spor ekipmanı arayanlar,active
+SP_Google_YazSezonu_Display,google,display,awareness,2025-04-01,2025-06-30,500.00,45000.00,geniş kitle - outdoor,active
+SP_Meta_AnnelerGunu,meta,prospecting,conversions,2025-04-20,2025-05-11,1500.00,31500.00,25-50 yaş kadın,active
+SP_Google_AnnelerGunu,google,search,conversions,2025-04-20,2025-05-11,700.00,14700.00,hediye arayanlar,active
+SP_Meta_TikTok_Genclik,meta,prospecting,awareness,2025-04-01,2025-05-31,600.00,36000.00,18-28 yaş Z kuşağı,active
+SP_Google_Remarketing_Q2,google,display,conversions,2025-04-01,2025-06-30,400.00,36000.00,sepeti terk edenler,active
