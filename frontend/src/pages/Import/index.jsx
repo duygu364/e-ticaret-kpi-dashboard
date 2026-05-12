@@ -573,6 +573,11 @@ function ImportHistory({ refreshKey }) {
             {imp.error_rows > 0 && (
               <span style={{ fontSize: 12, color: 'var(--color-danger)' }}>Hatalı: <strong>{imp.error_rows}</strong></span>
             )}
+            {imp.completed_at && imp.started_at && (() => {
+              const ms = new Date(imp.completed_at) - new Date(imp.started_at);
+              const label = ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+              return <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Süre: <strong>{label}</strong></span>;
+            })()}
           </div>
 
           {imp.error_rows > 0 && (
