@@ -2,34 +2,70 @@ import { useEffect, useState, useCallback } from 'react';
 import PageWrapper from '../../components/layout/PageWrapper';
 import FilterPanel from '../../components/filters/FilterPanel';
 import KpiCard from '../../components/kpi/KpiCard';
-import KpiGrid from '../../components/kpi/KpiGrid';
 import LineChart from '../../components/charts/LineChart';
-import BarChart from '../../components/charts/BarChart';
-import DonutChart from '../../components/charts/DonutChart';
-import ScatterChart from '../../components/charts/ScatterChart';
-import DataTable from '../../components/tables/DataTable';
 import { useFilters } from '../../hooks/useFilters';
 import {
   getKpiSummary,
   getDashboardTrend,
   getChannelPerformance,
   getCampaignPerformance,
-  getDateRange,
 } from '../../services/api';
 import {
-  formatCurrency, formatNumber, formatPercent,
-  formatRoas, formatDuration, formatDate,
+  formatCurrency, formatCurrencyCompact, formatNumber, formatPercent,
+  formatRoas,
 } from '../../utils/format';
+import { exportFullReport } from '../../utils/exportExcel';
+import { getChannelColor, getChannelClass } from '../../utils/channelColors';
 
-const SECTION_GAP = { marginBottom: 32 };
-const ROW_2COL = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 };
+/* ── Sabitler ──────────────────────────────────────────────── */
+const DASHBOARD_EXCEL_COLS = [
+  { key: 'campaign_name', label: 'Kampanya' },
+  { key: 'platform',      label: 'Platform' },
+  { key: 'spend',         label: 'Harcama (₺)',  format: 'currency' },
+  { key: 'revenue',       label: 'Ciro (₺)',     format: 'currency' },
+  { key: 'roas',          label: 'ROAS',          format: 'decimal' },
+  { key: 'impressions',   label: 'Gösterim',      format: 'integer' },
+  { key: 'clicks',        label: 'Tıklama',       format: 'integer' },
+  { key: 'ctr',           label: 'CTR',           format: 'percent' },
+];
+
+const CHANNEL_EXCEL_COLS = [
+  { key: 'channel_group',   label: 'Kanal' },
+  { key: 'sessions',        label: 'Oturum',        format: 'integer' },
+  { key: 'orders',          label: 'Sipariş',        format: 'integer' },
+  { key: 'revenue',         label: 'Ciro (₺)',       format: 'currency' },
+  { key: 'spend',           label: 'Harcama (₺)',    format: 'currency' },
+  { key: 'roas',            label: 'ROAS',           format: 'decimal' },
+  { key: 'conversion_rate', label: 'Dönüşüm Oranı', format: 'percent' },
+];
+
+const MONTHS_TR = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+const PERIOD_MONTHS = { '3M': 3, '6M': 6, '1Y': 12 };
+
+const WIDGET_DEFS = [
+  { key: 'kpi_cards',     label: 'KPI Kartları' },
+  { key: 'charts_row',   label: 'Trend Grafikleri' },
+  { key: 'insight_strip', label: 'Insight Özeti' },
+  { key: 'channel_table', label: 'Kanal Tablosu' },
+];
+
+/* ── Yardımcı fonksiyonlar ─────────────────────────────────── */
+function getPrevLabel(dateFrom, dateTo) {
+  if (!dateFrom || !dateTo) return 'Önceki Dönem';
+  const days = Math.round((new Date(dateTo) - new Date(dateFrom)) / (1000 * 60 * 60 * 24));
+  if (days <= 7)   return 'Önceki Hafta';
+  if (days <= 35)  return 'Önceki Ay';
+  if (days <= 100) return 'Önceki Çeyrek';
+  if (days <= 200) return 'Önceki 6 Ay';
+  return 'Önceki Yıl';
+}
 
 function getPrevPeriodParams(dateFrom, dateTo) {
   if (!dateFrom || !dateTo) return null;
   const from = new Date(dateFrom);
-  const to = new Date(dateTo);
+  const to   = new Date(dateTo);
   const days = Math.round((to - from) / (1000 * 60 * 60 * 24));
-  const prevTo = new Date(from);
+  const prevTo   = new Date(from);
   prevTo.setDate(prevTo.getDate() - 1);
   const prevFrom = new Date(prevTo);
   prevFrom.setDate(prevFrom.getDate() - days);
@@ -39,55 +75,330 @@ function getPrevPeriodParams(dateFrom, dateTo) {
   };
 }
 
-// null gelirse (önceki dönem verisi yok) trend ok gizlenir
 function calcTrend(current, previous) {
   const c = Number(current), p = Number(previous);
   if (!current || !previous || isNaN(c) || isNaN(p) || p === 0) return null;
   return (c - p) / Math.abs(p);
 }
 
-function Section({ title, children, style }) {
+function formatMonth(yyyyMm) {
+  const [year, mon] = yyyyMm.split('-');
+  return `${MONTHS_TR[parseInt(mon, 10) - 1]} '${year.slice(2)}`;
+}
+
+
+function chColor(group)    { return getChannelColor(group);  }
+function chTagClass(group) { return getChannelClass(group);   }
+
+function byGroupKey(channels) {
+  return channels.reduce((acc, ch) => {
+    const g = (ch.channel_group || '').toLowerCase();
+    if (g.includes('paid social') || g.includes('meta') || g.includes('facebook'))
+      acc['meta'] = ch;
+    else if (g.includes('paid search') || g.includes('google') || g.includes('cpc'))
+      acc['google'] = ch;
+    else if (g.includes('email'))
+      acc['email'] = ch;
+    else
+      acc[g] = ch;
+    return acc;
+  }, {});
+}
+
+/* ── Icons ─────────────────────────────────────────────────── */
+const DownloadIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="7 10 12 15 17 10"/>
+    <line x1="12" y1="15" x2="12" y2="3"/>
+  </svg>
+);
+
+
+const EyeIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </svg>
+);
+
+/* ── Reklam KPI Kartı ──────────────────────────────────────── */
+function RoasCard({ label, value, sub, color, loading, infoTooltip }) {
+  const [showTip, setShowTip] = useState(false);
+
+  if (loading) {
+    return (
+      <div className="kpi-card">
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--color-gray-200)', borderRadius: 'var(--r-lg) var(--r-lg) 0 0' }} />
+        <div className="skeleton" style={{ width: '40%', height: 9 }} />
+        <div className="skeleton" style={{ width: '55%', height: 22, marginTop: 4 }} />
+        <div className="skeleton" style={{ width: '70%', height: 9, marginTop: 4 }} />
+      </div>
+    );
+  }
+
   return (
-    <div style={{ ...SECTION_GAP, ...style }}>
-      {title && (
-        <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 16 }}>
-          {title}
+    <div className="kpi-card">
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: color, borderRadius: 'var(--r-lg) var(--r-lg) 0 0' }} />
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+        <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--color-text-muted)' }}>
+          {label}
         </p>
+        {infoTooltip && (
+          <span
+            style={{ position: 'relative', display: 'inline-flex', cursor: 'default' }}
+            onMouseEnter={() => setShowTip(true)}
+            onMouseLeave={() => setShowTip(false)}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--color-warning)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            {showTip && (
+              <div style={{
+                position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)',
+                marginBottom: 6, background: 'var(--color-dark)', color: '#fff',
+                fontSize: 11, fontWeight: 500, padding: '6px 10px', borderRadius: 6,
+                whiteSpace: 'nowrap', zIndex: 100, pointerEvents: 'none',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+              }}>
+                {infoTooltip}
+                <div style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderTop: '5px solid var(--color-dark)' }} />
+              </div>
+            )}
+          </span>
+        )}
+      </div>
+
+      <p style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.03em', color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+        {(value == null || value === '—') ? '' : value}
+      </p>
+
+      {sub && (
+        <p style={{ fontSize: 10, color: 'var(--color-text-muted)', marginTop: 2 }}>{sub}</p>
       )}
-      {children}
     </div>
   );
 }
 
+/* ── Kanal Tablosu ─────────────────────────────────────────── */
+function SortIcon({ dir }) {
+  if (!dir) return <span style={{ color: 'var(--color-text-muted)', marginLeft: 3, fontSize: 10 }}>↕</span>;
+  return <span style={{ marginLeft: 3, fontSize: 10 }}>{dir === 'asc' ? '↑' : '↓'}</span>;
+}
+
+function ChannelTable({ channels, loading, onExport }) {
+  const [sortKey, setSortKey] = useState('revenue');
+  const [sortDir, setSortDir] = useState('desc');
+
+  const handleSort = (key) => {
+    if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDir('desc'); }
+  };
+
+  const withDerived = channels.map(ch => {
+    const rev    = Number(ch.revenue)  || 0;
+    const orders = Number(ch.orders)   || 0;
+    const sess   = Number(ch.sessions) || 0;
+    return { ...ch, _rev: rev, _orders: orders, _sess: sess,
+      _aov: orders > 0 ? rev / orders : null,
+      _cvr: sess   > 0 ? (orders / sess) * 100 : null,
+      _roas: Number(ch.roas) || null };
+  });
+
+  const sorted = [...withDerived].sort((a, b) => {
+    const map = { channel_group: '_ch', sessions: '_sess', orders: '_orders',
+      revenue: '_rev', aov: '_aov', cvr: '_cvr', roas: '_roas' };
+    const k = map[sortKey] || sortKey;
+    const va = a[k] ?? (typeof a[k] === 'string' ? '' : -Infinity);
+    const vb = b[k] ?? (typeof b[k] === 'string' ? '' : -Infinity);
+    const cmp = typeof va === 'string' ? va.localeCompare(vb, 'tr') : (va - vb);
+    return sortDir === 'asc' ? cmp : -cmp;
+  });
+
+  const maxRevenue   = Math.max(...channels.map(c => Number(c.revenue) || 0), 1);
+  const totalRevenue = channels.reduce((s, c) => s + (Number(c.revenue) || 0), 0);
+  const totalOrders  = channels.reduce((s, c) => s + (Number(c.orders)  || 0), 0);
+  const totalSessions= channels.reduce((s, c) => s + (Number(c.sessions)|| 0), 0);
+
+  if (loading) {
+    return (
+      <div className="table-card">
+        <div className="table-card-header">
+          <div>
+            <div className="skeleton" style={{ width: 140, height: 13 }} />
+            <div className="skeleton" style={{ width: 100, height: 10, marginTop: 4 }} />
+          </div>
+        </div>
+        <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="skeleton" style={{ height: 32 }} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!channels.length) {
+    return (
+      <div className="table-card">
+        <div className="table-card-header">
+          <div>
+            <p className="card-title">Kanal Performansı</p>
+            <p className="card-subtitle">Bu dönem için veri bulunamadı</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const totalAov = totalOrders > 0 ? totalRevenue / totalOrders : null;
+  const totalCvr = totalSessions > 0 ? (totalOrders / totalSessions) * 100 : null;
+
+  return (
+    <div className="table-card">
+      <div className="table-card-header">
+        <div>
+          <p className="card-title">Kanal Performansı</p>
+          <p className="card-subtitle">{channels.length} kanal · gelire göre</p>
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button className="btn btn-secondary btn-xs" style={{ gap: 4 }} onClick={onExport}>
+            <DownloadIcon /> Dışa Aktar
+          </button>
+        </div>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="ds-table" style={{ fontSize: 12 }}>
+          <thead>
+            <tr>
+              {[
+                { key: 'channel_group', label: 'Kanal',      align: 'left'  },
+                { key: 'sessions',      label: 'Oturum',     align: 'right' },
+                { key: 'orders',        label: 'Sipariş',    align: 'right' },
+                { key: 'revenue',       label: 'Ciro',       align: 'right' },
+                { key: 'revenue_share', label: 'Gelir Payı', align: 'right', sortable: false },
+                { key: 'aov',           label: 'Ort. Sepet', align: 'right' },
+                { key: 'cvr',           label: 'CVR',        align: 'right' },
+                { key: 'roas',          label: 'ROAS',       align: 'right' },
+              ].map(col => (
+                <th
+                  key={col.key}
+                  style={{ textAlign: col.align, cursor: col.sortable === false ? 'default' : 'pointer', userSelect: 'none' }}
+                  onClick={() => col.sortable !== false && handleSort(col.key)}
+                >
+                  {col.label}
+                  {col.sortable !== false && <SortIcon dir={sortKey === col.key ? sortDir : null} />}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((ch, i) => {
+              const { _rev: rev, _orders: orders, _sess: sess, _aov: chAov, _cvr: chCvr, _roas: roas } = ch;
+              const share = totalRevenue > 0 ? (rev / totalRevenue * 100).toFixed(1) : '0';
+              return (
+                <tr key={i}>
+                  <td>
+                    <span className={`chtag ${chTagClass(ch.channel_group)}`}>
+                      ● {ch.channel_group}
+                    </span>
+                  </td>
+                  <td className="table-cell-numeric" style={{ color: 'var(--color-text-secondary)' }}>
+                    {formatNumber(sess)}
+                  </td>
+                  <td className="table-cell-numeric" style={{ fontWeight: 600 }}>
+                    {formatNumber(orders)}
+                  </td>
+                  <td className="table-cell-numeric" style={{ fontWeight: 700 }}>
+                    {formatCurrency(rev)}
+                  </td>
+                  <td className="table-cell-numeric">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
+                      <span style={{ fontSize: 10, color: 'var(--color-text-muted)', minWidth: 30, textAlign: 'right' }}>
+                        {share}%
+                      </span>
+                      <div className="mini-bar-bg">
+                        <div className="mini-bar" style={{ width: `${(rev / maxRevenue) * 100}%`, background: chColor(ch.channel_group) }} />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="table-cell-numeric" style={{ color: 'var(--color-text-secondary)' }}>
+                    {chAov != null ? formatCurrency(chAov) : '—'}
+                  </td>
+                  <td className="table-cell-numeric" style={{ color: 'var(--color-text-secondary)' }}>
+                    {chCvr != null ? formatPercent(chCvr / 100) : '—'}
+                  </td>
+                  <td className="table-cell-numeric">
+                    {roas != null && roas > 0
+                      ? <span className={roas >= 5 ? 'roas-good' : 'roas-ok'}>{formatRoas(roas)}</span>
+                      : <span
+                          style={{ color: 'var(--color-text-muted)', borderBottom: '1px dashed var(--color-border)' }}
+                          title="Organik kanal — reklam harcaması içermez, ROAS hesaplanamaz"
+                        >N/A</span>
+                    }
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          {/* Toplam satırı */}
+          <tfoot>
+            <tr style={{ borderTop: '2px solid var(--color-border)', background: 'var(--color-gray-50)' }}>
+              <td style={{ fontSize: 11, fontWeight: 700, padding: '8px 16px', color: 'var(--color-text-secondary)' }}>
+                Toplam
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, fontWeight: 600, padding: '8px 16px', color: 'var(--color-text-secondary)' }}>
+                {formatNumber(totalSessions)}
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, fontWeight: 700, padding: '8px 16px' }}>
+                {formatNumber(totalOrders)}
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, fontWeight: 700, padding: '8px 16px' }}>
+                {formatCurrency(totalRevenue)}
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, padding: '8px 16px', color: 'var(--color-text-muted)' }}>
+                100%
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, padding: '8px 16px', color: 'var(--color-text-secondary)' }}>
+                {totalAov != null ? `${formatCurrency(totalAov)} ort.` : '—'}
+              </td>
+              <td className="table-cell-numeric" style={{ fontSize: 11, padding: '8px 16px', color: 'var(--color-text-secondary)' }}>
+                {totalCvr != null ? `${formatPercent(totalCvr / 100)} ort.` : '—'}
+              </td>
+              <td className="table-cell-numeric" style={{ padding: '8px 16px', color: 'var(--color-text-muted)' }}>—</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ── Dashboard ─────────────────────────────────────────────── */
 export default function Dashboard() {
-  const { apiParams, setFilter, setFilters } = useFilters();
+  const { apiParams, setFilter } = useFilters();
 
-  const [kpi, setKpi] = useState(null);
-  const [kpiPrev, setKpiPrev] = useState(null);
-  const [trend, setTrend] = useState([]);
-  const [channels, setChannels] = useState([]);
-  const [campaigns, setCampaigns] = useState([]);
+  const [kpi,           setKpi]           = useState(null);
+  const [kpiPrev,       setKpiPrev]       = useState(null);
+  const [trend,         setTrend]         = useState([]);
+  const [channels,      setChannels]      = useState([]);
+  const [campaigns,     setCampaigns]     = useState([]);
+  const [trendPeriod,   setTrendPeriod]   = useState('6M');
 
-  const [loadingKpi, setLoadingKpi] = useState(true);
-  const [loadingTrend, setLoadingTrend] = useState(true);
+  const [loadingKpi,     setLoadingKpi]     = useState(true);
+  const [loadingTrend,   setLoadingTrend]   = useState(true);
   const [loadingChannel, setLoadingChannel] = useState(true);
-  const [loadingCampaign, setLoadingCampaign] = useState(true);
+  const [, setLoadingCampaign] = useState(true);
+  const [loadingReport,  setLoadingReport]  = useState(false);
 
-  // Mount'ta DB'deki gerçek veri aralığını çek.
-  // useUrlSync URL'deki tarihleri filters'a zaten yazmış olabilir; sadece
-  // filters boşsa (fresh visit) override et.
-  useEffect(() => {
-    if (apiParams.date_from && apiParams.date_to) return;
-    getDateRange()
-      .then(res => {
-        const { date_from, date_to } = res.data.data;
-        setFilters({
-          dateFrom: date_from.split('T')[0],
-          dateTo: date_to.split('T')[0],
-        });
-      })
-      .catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [hiddenWidgets, setHiddenWidgets] = useState(() => {
+    try {
+      const s = localStorage.getItem('dashboard_hidden_widgets');
+      return s ? new Set(JSON.parse(s)) : new Set();
+    } catch { return new Set(); }
+  });
+  const [showWidgetPanel, setShowWidgetPanel] = useState(false);
 
   const fetchAll = useCallback(async () => {
     setLoadingKpi(true);
@@ -105,15 +416,15 @@ export default function Dashboard() {
       getCampaignPerformance(apiParams),
     ]);
 
-    if (kpiRes.status === 'fulfilled') setKpi(kpiRes.value.data.data);
+    if (kpiRes.status === 'fulfilled')                         setKpi(kpiRes.value.data.data);
     if (kpiPrevRes.status === 'fulfilled' && kpiPrevRes.value) setKpiPrev(kpiPrevRes.value.data.data);
-    else setKpiPrev(null);
+    else                                                        setKpiPrev(null);
     setLoadingKpi(false);
 
-    if (trendRes.status === 'fulfilled') setTrend(trendRes.value.data.data.rows ?? []);
+    if (trendRes.status === 'fulfilled')    setTrend(trendRes.value.data.data.rows ?? []);
     setLoadingTrend(false);
 
-    if (channelRes.status === 'fulfilled') setChannels(channelRes.value.data.data.rows ?? []);
+    if (channelRes.status === 'fulfilled')  setChannels(channelRes.value.data.data.rows ?? []);
     setLoadingChannel(false);
 
     if (campaignRes.status === 'fulfilled') setCampaigns(campaignRes.value.data.data.rows ?? []);
@@ -122,169 +433,432 @@ export default function Dashboard() {
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
-  // kpi_daily_traffic'te tarih başına birden fazla satır olabilir (kaynak bazlı).
-  // Trend grafiği için tarihe göre grupla: session'ları topla, revenue'yu bir kez al.
-  const trendByDate = {};
+  const toggleWidget = (key) => {
+    setHiddenWidgets(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      localStorage.setItem('dashboard_hidden_widgets', JSON.stringify([...next]));
+      return next;
+    });
+  };
+
+  const resetWidgets = () => {
+    setHiddenWidgets(new Set());
+    localStorage.removeItem('dashboard_hidden_widgets');
+  };
+
+  /* ── Trend verisini aylık grupla ── */
+  const trendByMonth = {};
   trend.forEach(r => {
-    const d = (r.date ?? '').toString().split('T')[0];
-    if (!trendByDate[d]) trendByDate[d] = { date: d, sessions: 0, net_revenue: null };
-    trendByDate[d].sessions += Number(r.sessions) || 0;
-    if (trendByDate[d].net_revenue === null && r.net_revenue != null) {
-      trendByDate[d].net_revenue = Number(r.net_revenue) || 0;
-    }
+    const d     = (r.date ?? '').toString().split('T')[0];
+    const month = d.slice(0, 7);
+    if (!trendByMonth[month]) trendByMonth[month] = { date: month, sessions: 0, net_revenue: 0, spend: 0, total_orders: 0 };
+    trendByMonth[month].sessions    += Number(r.sessions)     || 0;
+    trendByMonth[month].net_revenue += Number(r.net_revenue)  || 0;
+    trendByMonth[month].spend       += Number(r.spend)        || 0;
+    trendByMonth[month].total_orders+= Number(r.total_orders) || 0;
   });
-  const trendAgg = Object.values(trendByDate).sort((a, b) => a.date.localeCompare(b.date));
+  const trendAgg = Object.values(trendByMonth).sort((a, b) => a.date.localeCompare(b.date));
 
-  const trendLabels = trendAgg.map(r => formatDate(r.date));
-  const trendRevenue = trendAgg.map(r => r.net_revenue ?? 0);
-  const trendSessions = trendAgg.map(r => r.sessions);
+  /* ── Dönem filtresini uygula ── */
+  const months        = PERIOD_MONTHS[trendPeriod] ?? 6;
+  const trendFiltered = trendAgg.slice(-months);
+  const trendLabels   = trendFiltered.map(r => formatMonth(r.date));
+  const trendRevenue  = trendFiltered.map(r => r.net_revenue);
 
-  // -- Trend okları: mevcut dönem vs önceki dönem --
+
+  /* ── Dönem toplam ve Y ekseni formatter ── */
+  const periodTotal    = trendRevenue.reduce((s, v) => s + v, 0);
+  const periodLabel    = trendPeriod === '3M' ? '3 aylık' : trendPeriod === '6M' ? '6 aylık' : 'Yıllık';
+  const trendFooter    = periodTotal > 0
+    ? `${periodLabel} toplam: ${formatCurrency(periodTotal)}`
+    : undefined;
+
+  function yTickCurrency(v) {
+    if (v >= 1_000_000) return `₺${(v / 1_000_000).toFixed(1)}M`;
+    if (v >= 1_000)     return `₺${Math.round(v / 1_000)}K`;
+    return `₺${v}`;
+  }
+
+  /* ── Trend verileri ── */
+  const trendSpend    = trendFiltered.map(r => r.spend);
+  const trendOrders   = trendFiltered.map(r => r.total_orders);
+
+/* ── KPI hesapları ── */
   const t = kpi ?? {};
   const p = kpiPrev ?? {};
+
+  const totalRevenue  = t.sales?.total_revenue;
+  const totalOrders   = t.sales?.total_orders;
+  const totalSessions = t.traffic?.total_sessions;
+
+  const aov     = totalRevenue && totalOrders   ? totalRevenue / totalOrders   : null;
+  const aovPrev = p.sales?.total_revenue && p.sales?.total_orders
+                  ? p.sales.total_revenue / p.sales.total_orders : null;
+  const cvr     = totalOrders && totalSessions  ? (totalOrders / totalSessions) * 100 : null;
+  const cvrPrev = p.sales?.total_orders && p.traffic?.total_sessions
+                  ? (p.sales.total_orders / p.traffic.total_sessions) * 100 : null;
+
   const trends = {
-    sessions:         calcTrend(t.traffic?.total_sessions,           p.traffic?.total_sessions),
-    users:            calcTrend(t.traffic?.total_users,              p.traffic?.total_users),
-    bounceRate:       calcTrend(p.traffic?.avg_bounce_rate,          t.traffic?.avg_bounce_rate), // düşük = iyi → ters
-    sessionDuration:  calcTrend(t.traffic?.avg_session_duration,     p.traffic?.avg_session_duration),
-    spend:            calcTrend(t.ads?.total_spend,                  p.ads?.total_spend),
-    roas:             calcTrend(t.ads?.overall_roas,                 p.ads?.overall_roas),
-    clicks:           calcTrend(t.ads?.total_clicks,                 p.ads?.total_clicks),
-    impressions:      calcTrend(t.ads?.total_impressions,            p.ads?.total_impressions),
-    revenue:          calcTrend(t.sales?.total_revenue,              p.sales?.total_revenue),
-    orders:           calcTrend(t.sales?.total_orders,               p.sales?.total_orders),
-    newRevenue:       calcTrend(t.sales?.new_customer_revenue,       p.sales?.new_customer_revenue),
-    returningRevenue: calcTrend(t.sales?.returning_customer_revenue, p.sales?.returning_customer_revenue),
+    revenue:  calcTrend(t.sales?.total_revenue,   p.sales?.total_revenue),
+    orders:   calcTrend(t.sales?.total_orders,    p.sales?.total_orders),
+    aov:      calcTrend(aov,                      aovPrev),
+    cvr:      calcTrend(cvr,                      cvrPrev),
+    roas:     calcTrend(t.ads?.overall_roas,      p.ads?.overall_roas),
+    sessions: calcTrend(t.traffic?.total_sessions, p.traffic?.total_sessions),
+    spend:    calcTrend(t.ads?.total_spend,       p.ads?.total_spend),
   };
 
-  // -- Kanal grafik verileri --
-  const channelLabels = channels.map(r => r.channel_group);
-  const channelRevenues = channels.map(r => Number(r.revenue) || 0);
+  /* ── Kanal bazlı ROAS ── */
+  const byGroup    = byGroupKey(channels);
+  const metaRoas   = byGroup['meta']?.roas;
+  const googleRoas = byGroup['google']?.roas;
 
-  // -- Kampanya grafik (top 10 spend) --
-  const topCampaigns = [...campaigns].sort((a, b) => Number(b.spend) - Number(a.spend)).slice(0, 10);
-  const campaignLabels = topCampaigns.map(r => r.campaign_name.length > 22 ? r.campaign_name.slice(0, 22) + '…' : r.campaign_name);
-  const campaignSpend = topCampaigns.map(r => Number(r.spend) || 0);
-  const campaignRevenue = topCampaigns.map(r => Number(r.revenue) || 0);
+  /* ── Channel filtresi aktifse ── */
+  const channelKpi = apiParams.channel && channels.length === 1 ? channels[0] : null;
 
-  // -- Scatter: ROAS vs Harcama (kampanya bazlı) --
-  const scatterMeta = campaigns
-    .filter(r => r.platform === 'meta' && Number(r.spend) > 0)
-    .map(r => ({ x: Number(r.spend), y: Number(r.roas) || 0, label: r.campaign_name }));
-  const scatterGoogle = campaigns
-    .filter(r => r.platform === 'google' && Number(r.spend) > 0)
-    .map(r => ({ x: Number(r.spend), y: Number(r.roas) || 0, label: r.campaign_name }));
 
-  // -- Kanal cross-filter --
-  const handleChannelClick = (channelName) => {
-    setFilter('channel', channelName);
+  /* ── Period tabs (LineChart actions) ── */
+  const periodTabs = (
+    <div className="period-tabs">
+      {Object.keys(PERIOD_MONTHS).map(p => (
+        <button
+          key={p}
+          className={`ptab${trendPeriod === p ? ' active' : ''}`}
+          onClick={() => setTrendPeriod(p)}
+        >
+          {p === '3M' ? '3A' : p === '6M' ? '6A' : '1Y'}
+        </button>
+      ))}
+    </div>
+  );
+
+  /* ── Rapor ── */
+  const handleFullReport = () => {
+    setLoadingReport(true);
+    try {
+      const prevLabel = getPrevLabel(apiParams.date_from, apiParams.date_to);
+      const kpiRows = [
+        { label: 'Toplam Ciro (₺)',    value: t.sales?.total_revenue != null ? Number(t.sales.total_revenue) : null, prevValue: p.sales?.total_revenue != null ? Number(p.sales.total_revenue) : null, format: 'currency' },
+        { label: 'Sipariş Sayısı',     value: t.sales?.total_orders  != null ? Number(t.sales.total_orders)  : null, prevValue: p.sales?.total_orders  != null ? Number(p.sales.total_orders)  : null, format: 'integer'  },
+        { label: 'Ort. Sepet (₺)',     value: aov    != null ? Number(aov)    : null, prevValue: aovPrev != null ? Number(aovPrev) : null, format: 'currency' },
+        { label: `Dönüşüm Oranı (${prevLabel})`, value: cvr    != null ? Number(cvr) / 100    : null, prevValue: cvrPrev != null ? Number(cvrPrev) / 100 : null, format: 'percent'  },
+        { label: 'Genel ROAS',         value: t.ads?.overall_roas != null ? Number(t.ads.overall_roas) : null, prevValue: p.ads?.overall_roas != null ? Number(p.ads.overall_roas) : null, format: 'decimal'  },
+        { label: 'Toplam Harcama (₺)', value: t.ads?.total_spend  != null ? Number(t.ads.total_spend)  : null, prevValue: p.ads?.total_spend  != null ? Number(p.ads.total_spend)  : null, format: 'currency' },
+      ];
+
+      // Aylık trend verisi — grafikteki ham data
+      const trendCols = [
+        { key: 'date',         label: 'Ay',              format: 'month'    },
+        { key: 'net_revenue',  label: 'Net Ciro (₺)',    format: 'currency' },
+        { key: 'spend',        label: 'Reklam Harc. (₺)',format: 'currency' },
+        { key: 'total_orders', label: 'Sipariş',         format: 'integer'  },
+        { key: 'sessions',     label: 'Oturum',          format: 'integer'  },
+      ];
+
+      exportFullReport(
+        [
+          { data: channels,     columns: CHANNEL_EXCEL_COLS,   sheetName: 'Kanal Analizi'    },
+          { data: campaigns,    columns: DASHBOARD_EXCEL_COLS, sheetName: 'Kampanya Analizi' },
+          { data: trendAgg,     columns: trendCols,            sheetName: 'Aylık Trend'      },
+        ],
+        'tam_rapor',
+        {
+          filters: apiParams,
+          reportName: 'Tam Dashboard Raporu',
+          kpiRows,
+        }
+      );
+    } catch (_) {
+      alert('Rapor oluşturulurken hata oluştu.');
+    }
+    setLoadingReport(false);
   };
 
-  // -- Kampanya tablosu kolonları --
-  const campaignColumns = [
-    { key: 'campaign_name', label: 'Kampanya' },
-    { key: 'platform', label: 'Platform', render: v => v === 'meta' ? 'Meta' : 'Google' },
-    { key: 'spend', label: 'Harcama', align: 'right', render: v => formatCurrency(Number(v)) },
-    { key: 'revenue', label: 'Ciro', align: 'right', render: v => formatCurrency(Number(v)) },
-    { key: 'roas', label: 'ROAS', align: 'right', render: v => formatRoas(Number(v)) },
-    { key: 'ctr', label: 'CTR', align: 'right', render: v => v != null ? formatPercent(Number(v)) : '—' },
-  ];
+  const handleChannelExport = () => {
+    exportFullReport(
+      [{ data: channels, columns: CHANNEL_EXCEL_COLS, sheetName: 'Kanal Analizi' }],
+      'kanal_analizi',
+      { filters: apiParams, reportName: 'Kanal Analizi Raporu' }
+    );
+  };
+
+  const dashboardActions = (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <button
+        onClick={() => setShowWidgetPanel(p => !p)}
+        className={`btn btn-secondary btn-sm${showWidgetPanel ? ' active' : ''}`}
+        style={{ gap: 5, position: 'relative' }}
+        title="Görünümü Özelleştir"
+      >
+        <EyeIcon /> Görünümü Özelleştir
+        {hiddenWidgets.size > 0 && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 16, height: 16, borderRadius: '50%',
+            background: 'var(--color-brand)', color: '#fff',
+            fontSize: 9, fontWeight: 700, marginLeft: 2,
+          }}>{hiddenWidgets.size}</span>
+        )}
+      </button>
+      <button
+        onClick={handleFullReport}
+        disabled={loadingReport}
+        className="btn btn-primary btn-sm"
+      >
+        <DownloadIcon />
+        {loadingReport ? 'Hazırlanıyor…' : 'Rapor İndir'}
+      </button>
+    </div>
+  );
 
   return (
-    <PageWrapper title="Dashboard" subtitle="Genel KPI özeti ve trend analizi">
-      <div style={{ marginBottom: 28 }}>
-        <FilterPanel />
+    <PageWrapper title="Dashboard" actions={dashboardActions}>
+
+      {/* Filtre Paneli */}
+      <div style={{ marginBottom: 16 }}>
+        <FilterPanel show={['date', 'channel']} />
       </div>
 
-      {/* Hero KPI — 3 ana metrik */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, marginBottom: 28 }}>
-        <KpiCard hero label="Toplam Ciro"  value={formatCurrency(kpi?.sales?.total_revenue)} trend={trends.revenue} loading={loadingKpi} />
-        <KpiCard hero label="Genel ROAS"   value={formatRoas(kpi?.ads?.overall_roas)}         trend={trends.roas}    loading={loadingKpi} />
-        <KpiCard hero label="Oturumlar"    value={formatNumber(kpi?.traffic?.total_sessions)} trend={trends.sessions} loading={loadingKpi} />
-      </div>
+      {/* Widget Görünürlük Paneli */}
+      {showWidgetPanel && (
+        <div style={{
+          background: 'var(--color-bg-card)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 10,
+          padding: '12px 16px',
+          marginBottom: 16,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+        }}>
+          <span style={{
+            fontSize: 11, fontWeight: 700, color: 'var(--color-text-muted)',
+            textTransform: 'uppercase', letterSpacing: '.05em', marginRight: 4, whiteSpace: 'nowrap',
+          }}>
+            Widgetlar
+          </span>
+          {WIDGET_DEFS.map(w => {
+            const isHidden = hiddenWidgets.has(w.key);
+            return (
+              <button
+                key={w.key}
+                onClick={() => toggleWidget(w.key)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 5,
+                  padding: '4px 12px', borderRadius: 6,
+                  fontSize: 12, fontWeight: 600,
+                  border: `1px solid ${isHidden ? 'var(--color-border)' : 'var(--color-success)'}`,
+                  background: isHidden ? 'var(--color-bg-page)' : 'var(--color-success-bg)',
+                  color: isHidden ? 'var(--color-text-muted)' : 'var(--color-success)',
+                  cursor: 'pointer', transition: 'all .15s',
+                }}
+              >
+                {isHidden ? '○' : '●'} {w.label}
+              </button>
+            );
+          })}
+          {hiddenWidgets.size > 0 && (
+            <button
+              onClick={resetWidgets}
+              style={{
+                marginLeft: 'auto', padding: '4px 12px', borderRadius: 6,
+                fontSize: 11, fontWeight: 600,
+                border: '1px solid var(--color-border)',
+                background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer',
+              }}
+            >
+              Tümünü Göster
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Detay KPI Kartları */}
-      <KpiGrid title="Trafik">
-        <KpiCard label="Kullanıcılar" value={formatNumber(kpi?.traffic?.total_users)}          trend={trends.users}           loading={loadingKpi} />
-        <KpiCard label="Hemen Çıkma" value={formatPercent(kpi?.traffic?.avg_bounce_rate)}     trend={trends.bounceRate}      loading={loadingKpi} />
-        <KpiCard label="Ort. Süre"   value={formatDuration(kpi?.traffic?.avg_session_duration)} trend={trends.sessionDuration} loading={loadingKpi} />
-      </KpiGrid>
+      {/* Kanal filtresi aktif uyarısı */}
+      {channelKpi && (
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 8,
+          padding: '7px 12px', marginBottom: 14,
+          background: 'var(--color-brand-muted)',
+          border: '1px solid rgba(238,52,35,.2)',
+          borderRadius: 'var(--r-md)',
+          fontSize: 12,
+          color: 'var(--color-text-secondary)',
+        }}>
+          <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--color-brand)', display: 'inline-block', flexShrink: 0 }} />
+          KPI kartları <strong style={{ color: 'var(--color-text-primary)', margin: '0 3px' }}>{apiParams.channel}</strong> kanalına göre filtrelenmiştir.
+          <button
+            onClick={() => setFilter('channel', '')}
+            style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: 'var(--color-text-muted)' }}
+          >
+            Temizle ×
+          </button>
+        </div>
+      )}
 
-      <KpiGrid title="Reklam">
-        <KpiCard label="Toplam Harcama"  value={formatCurrency(kpi?.ads?.total_spend)}       trend={trends.spend}       loading={loadingKpi} />
-        <KpiCard label="Toplam Tıklama"  value={formatNumber(kpi?.ads?.total_clicks)}         trend={trends.clicks}      loading={loadingKpi} />
-        <KpiCard label="Toplam Gösterim" value={formatNumber(kpi?.ads?.total_impressions)}    trend={trends.impressions} loading={loadingKpi} />
-      </KpiGrid>
+      {/* ── KPI Kartları — 4 satış + 2 reklam ── */}
+      {!hiddenWidgets.has('kpi_cards') && (
+        <>
+          <div className="grid-4col" style={{ marginBottom: 10 }}>
+            <KpiCard
+              color="var(--color-data-revenue)"
+              label="Toplam Ciro"
+              value={formatCurrencyCompact(channelKpi ? channelKpi.revenue : totalRevenue)}
+              trend={channelKpi ? null : trends.revenue}
+              prevValue={p.sales?.total_revenue != null ? formatCurrency(p.sales.total_revenue) : null}
+              prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}
+              loading={loadingKpi || loadingChannel}
+            />
+            <KpiCard
+              color="var(--color-data-traffic)"
+              label="Sipariş Sayısı"
+              value={formatNumber(channelKpi ? channelKpi.orders : totalOrders)}
+              trend={channelKpi ? null : trends.orders}
+              prevValue={p.sales?.total_orders != null ? formatNumber(p.sales.total_orders) : null}
+              prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}
+              loading={loadingKpi || loadingChannel}
+            />
+            <KpiCard
+              color="var(--color-data-ads)"
+              label="Ort. Sepet Değeri"
+              value={aov != null ? formatCurrency(aov) : '—'}
+              trend={trends.aov}
+              prevValue={aovPrev != null ? formatCurrency(aovPrev) : null}
+              prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}
+              loading={loadingKpi}
+            />
+            <KpiCard
+              color="var(--color-data-conversion)"
+              label="Dönüşüm Oranı"
+              value={cvr != null ? formatPercent(cvr / 100) : '—'}
+              trend={trends.cvr}
+              prevValue={cvrPrev != null ? formatPercent(cvrPrev / 100) : null}
+              prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}
+              loading={loadingKpi}
+            />
+          </div>
+          <div className="grid-2col" style={{ marginBottom: 20 }}>
+            <RoasCard
+              label="Genel ROAS"
+              value={formatRoas(channelKpi ? channelKpi.roas : t.ads?.overall_roas)}
+              sub={`Meta ${metaRoas ? formatRoas(Number(metaRoas)) : '—'} · Google ${googleRoas ? formatRoas(Number(googleRoas)) : '—'}`}
+              color="var(--color-data-roas)"
+              loading={loadingKpi || loadingChannel}
+              infoTooltip={apiParams.channel && !channelKpi ? 'Platform bazlı, kanal filtresinden etkilenmez' : undefined}
+            />
+            <RoasCard
+              label="Toplam Reklam Harc."
+              value={formatCurrencyCompact(channelKpi ? channelKpi.spend : t.ads?.total_spend)}
+              sub={`Meta ${byGroup['meta']?.spend ? formatCurrency(Number(byGroup['meta'].spend)) : '—'} · Google ${byGroup['google']?.spend ? formatCurrency(Number(byGroup['google'].spend)) : '—'}`}
+              color="var(--color-data-ads)"
+              loading={loadingKpi || loadingChannel}
+              infoTooltip={apiParams.channel && !channelKpi ? 'Platform bazlı, kanal filtresinden etkilenmez' : undefined}
+            />
+          </div>
+        </>
+      )}
 
-      <KpiGrid title="Satış">
-        <KpiCard label="Sipariş Sayısı"      value={formatNumber(kpi?.sales?.total_orders)}                 trend={trends.orders}           loading={loadingKpi} />
-        <KpiCard label="Yeni Müşteri Cirosu" value={formatCurrency(kpi?.sales?.new_customer_revenue)}       trend={trends.newRevenue}       loading={loadingKpi} />
-        <KpiCard label="Geri Dönen Müşteri"  value={formatCurrency(kpi?.sales?.returning_customer_revenue)} trend={trends.returningRevenue} loading={loadingKpi} />
-      </KpiGrid>
-
-      {/* Trend Grafiği */}
-      <Section>
-        <LineChart
-          title="Ciro & Oturum Trendi"
-          labels={trendLabels}
-          datasets={[
-            { label: 'Ciro (₺)', data: trendRevenue, color: '#2E90FA', fill: true },
-            { label: 'Oturumlar', data: trendSessions, color: '#7A5AF8' },
-          ]}
-          height={300}
-          loading={loadingTrend}
-        />
-      </Section>
-
-      {/* Kanal + Kampanya */}
-      <Section>
-        <div style={ROW_2COL}>
-          <DonutChart
-            title="Kanal Gelir Dağılımı"
-            labels={channelLabels}
-            values={channelRevenues}
-            height={260}
-            loading={loadingChannel}
-            onSliceClick={handleChannelClick}
-          />
-          <BarChart
-            title="Top 10 Kampanya — Harcama vs Ciro"
-            labels={campaignLabels}
+      {/* ── Trend Grafikleri — 2 yan yana ── */}
+      {!hiddenWidgets.has('charts_row') && (
+        <div className="grid-2col" style={{ marginBottom: 20 }}>
+          <LineChart
+            title="Gelir & Gider Trendi"
+            subtitle="Net gelir (sol eksen) · Reklam harcaması (sağ eksen)"
+            actions={periodTabs}
+            labels={trendLabels}
             datasets={[
-              { label: 'Harcama (₺)', data: campaignSpend, color: '#F79009' },
-              { label: 'Ciro (₺)', data: campaignRevenue, color: '#2E90FA' },
+              { label: 'Net Gelir (₺)',      data: trendRevenue, color: '#2563EB', fill: true },
+              { label: 'Reklam Harc. (₺)',   data: trendSpend,   color: '#F79009' },
             ]}
-            height={260}
-            horizontal
-            loading={loadingCampaign}
+            height={220}
+            loading={loadingTrend}
+            yTickFormatter={yTickCurrency}
+            y2Formatter={yTickCurrency}
+            dualY
+            footer={trendFooter}
+          />
+          <LineChart
+            title="Sipariş Adedi Trendi"
+            subtitle="Aylık sipariş sayısı"
+            labels={trendLabels}
+            datasets={[
+              { label: 'Sipariş', data: trendOrders, color: '#12B76A', fill: true },
+            ]}
+            height={220}
+            loading={loadingTrend}
+            yTickFormatter={v => formatNumber(v)}
           />
         </div>
-      </Section>
+      )}
 
-      {/* ROAS vs Spend Scatter */}
-      <Section>
-        <ScatterChart
-          title="ROAS vs Harcama (Kampanya Bazlı)"
-          datasets={[
-            { label: 'Meta', points: scatterMeta, color: '#2E90FA' },
-            { label: 'Google', points: scatterGoogle, color: '#F79009' },
-          ]}
-          xLabel="Harcama (₺)"
-          yLabel="ROAS"
-          height={300}
-          loading={loadingCampaign}
-        />
-      </Section>
+      {/* ── Insight Şeridi ── */}
+      {!hiddenWidgets.has('insight_strip') && (() => {
+        const paidChannels = channels.filter(c => Number(c.spend) > 0);
+        const bestChannel  = paidChannels.sort((a, b) => Number(b.roas) - Number(a.roas))[0];
+        const totalSpend   = channels.reduce((s, c) => s + (Number(c.spend) || 0), 0);
+        const totalRev     = channels.reduce((s, c) => s + (Number(c.revenue) || 0), 0);
+        const costRatio    = totalRev > 0 ? (totalSpend / totalRev * 100).toFixed(1) : null;
+        const drops = [
+          { label: 'Ciro',         trend: trends.revenue },
+          { label: 'Sipariş',      trend: trends.orders },
+          { label: 'Dönüşüm Oranı',trend: trends.cvr },
+          { label: 'ROAS',         trend: trends.roas },
+        ].filter(d => d.trend != null && d.trend < 0).sort((a, b) => a.trend - b.trend);
+        const worstDrop = drops[0];
+        return (
+          <div className="grid-3col" style={{ marginBottom: 20 }}>
+            <div style={{ background: 'var(--color-success-bg)', border: '1px solid var(--color-success)', borderRadius: 10, padding: '14px 18px' }}>
+              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--color-success)', marginBottom: 6 }}>En Verimli Kanal</p>
+              {bestChannel ? (
+                <>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>{bestChannel.channel_group}</p>
+                  <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 3 }}>ROAS {formatRoas(Number(bestChannel.roas))}</p>
+                </>
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Ücretli kanal verisi yok</p>
+              )}
+            </div>
+            <div style={{ background: 'var(--color-bg-card)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '14px 18px' }}>
+              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--color-text-muted)', marginBottom: 6 }}>Gelir / Gider Dengesi</p>
+              {costRatio != null ? (
+                <>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>%{costRatio}</p>
+                  <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 3 }}>Reklam maliyetinin ciro içindeki payı</p>
+                </>
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Veri yok</p>
+              )}
+            </div>
+            <div style={{ background: worstDrop ? 'var(--color-danger-bg)' : 'var(--color-bg-card)', border: `1px solid ${worstDrop ? 'var(--color-danger)' : 'var(--color-border)'}`, borderRadius: 10, padding: '14px 18px' }}>
+              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: worstDrop ? 'var(--color-danger)' : 'var(--color-text-muted)', marginBottom: 6 }}>
+                {worstDrop ? '⚠ Dikkat Sinyali' : 'Durum'}
+              </p>
+              {worstDrop ? (
+                <>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>{worstDrop.label}</p>
+                  <p style={{ fontSize: 12, color: 'var(--color-danger)', marginTop: 3 }}>↓ {Math.abs(worstDrop.trend * 100).toFixed(1)}% önceki döneme göre</p>
+                </>
+              ) : (
+                <>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-success)' }}>Tüm Metrikler İyi</p>
+                  <p style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3 }}>Önceki döneme göre düşüş yok</p>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
-      {/* Kampanya Tablosu */}
-      <Section title="Kampanya Detayları">
-        <DataTable
-          columns={campaignColumns}
-          rows={campaigns}
-          loading={loadingCampaign}
-          pageSize={10}
+      {/* ── Kanal Performans Tablosu ── */}
+      {!hiddenWidgets.has('channel_table') && (
+        <ChannelTable
+          channels={channels}
+          loading={loadingChannel}
+          onExport={handleChannelExport}
         />
-      </Section>
+      )}
+
     </PageWrapper>
   );
 }

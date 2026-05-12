@@ -3,6 +3,7 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 // swagger: lazy load — sadece /api/v1/docs isteğinde yüklenir
 let swaggerJsdoc, swaggerUi;
 
@@ -13,14 +14,24 @@ const requestLogger = require('./src/middleware/requestLogger');
 const { verifyToken, requireRole } = require('./src/middleware/auth');
 const { errorHandler, notFoundHandler } = require('./src/middleware/errorHandler');
 
+const path = require('path');
+
 const app = express();
 let dbReady = false;
+
+// ----------------------------------------------------------------
+// Statik dosyalar — e-posta logosu için
+// ----------------------------------------------------------------
+app.use('/assets', express.static(path.join(__dirname, 'src/assets')));
 
 // ----------------------------------------------------------------
 // Güvenlik + CORS + JSON
 // ----------------------------------------------------------------
 app.use(helmet());
-app.use(cors());
+app.use(cors({
+  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  credentials: true,
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -84,6 +95,17 @@ app.get('/health', async (req, res) => {
 // ----------------------------------------------------------------
 // Public route'lar — auth gerektirmez (verifyToken'dan önce mount)
 // ----------------------------------------------------------------
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'TOO_MANY_REQUESTS', message: 'Çok fazla deneme. 15 dakika bekleyin.' },
+  },
+});
+app.use('/api/v1/auth/login', loginLimiter);
 app.use('/api/v1/auth', require('./src/routes/v1/auth'));
 
 // ----------------------------------------------------------------
@@ -141,7 +163,13 @@ app.use('/api/v1/views',     require('./src/routes/v1/views'));
 app.use('/api/v1/segments',  require('./src/routes/v1/segments'));
 app.use('/api/v1/export',    require('./src/routes/v1/export'));
 app.use('/api/v1/logs',      require('./src/routes/v1/logs'));
-app.use('/api/v1/normalize', require('./src/routes/v1/normalize'));
+app.use('/api/v1/normalize',     require('./src/routes/v1/normalize'));
+app.use('/api/v1/products',      require('./src/routes/v1/products'));
+app.use('/api/v1/campaigns',     require('./src/routes/v1/campaigns'));
+app.use('/api/v1/integrations',  require('./src/routes/v1/integrations'));
+app.use('/api/v1/users',         require('./src/routes/v1/users'));
+app.use('/api/v1/roles',         require('./src/routes/v1/roles'));
+app.use('/api/v1/notifications', require('./src/routes/v1/notifications'));
 
 // ----------------------------------------------------------------
 // 404 ve hata yönetimi — en sonda

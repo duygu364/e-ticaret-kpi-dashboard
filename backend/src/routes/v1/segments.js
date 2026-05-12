@@ -1,9 +1,14 @@
 'use strict';
 
 const router = require('express').Router();
-const { pool } = require('../../config/database');
+const SegmentModel = require('../../models/segment');
 const { success, error } = require('../../utils/formatters');
 const { auditLog } = require('../../utils/auditLogger');
+const { requirePermission } = require('../../middleware/auth');
+const { getSegmentAnalytics } = require('../../models/segment');
+
+// Segmentler sayfasına erişim tüm route'lar için zorunlu
+router.use(requirePermission('segments', 'view'));
 
 /**
  * @swagger
@@ -24,11 +29,9 @@ const { auditLog } = require('../../utils/auditLogger');
  *       200:
  *         description: Aktif segmentler
  */
-router.get('/', async (req, res, next) => {
+router.get('/', async (_req, res, next) => {
   try {
-    const [rows] = await pool.execute(
-      'SELECT * FROM segments WHERE is_active = 1 ORDER BY created_at DESC'
-    );
+    const rows = await SegmentModel.getAllSegments();
     res.json(success({ segments: rows }, { total: rows.length }));
   } catch (err) {
     next(err);
@@ -57,10 +60,7 @@ router.get('/', async (req, res, next) => {
  */
 router.get('/:id', async (req, res, next) => {
   try {
-    const [[segment]] = await pool.execute(
-      'SELECT * FROM segments WHERE id = ? AND is_active = 1',
-      [req.params.id]
-    );
+    const segment = await SegmentModel.getSegmentById(req.params.id);
     if (!segment) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
     res.json(success({ segment }));
   } catch (err) {
@@ -95,20 +95,15 @@ router.get('/:id', async (req, res, next) => {
  *       201:
  *         description: Segment oluşturuldu
  */
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermission('segments', 'create'), async (req, res, next) => {
   try {
     const { name, description, rules } = req.body;
     if (!name || !rules || typeof rules !== 'object') {
       return res.status(400).json(error('VALIDATION_ERROR', 'name ve rules (object) zorunlu'));
     }
-
-    const [result] = await pool.execute(
-      'INSERT INTO segments (created_by, name, description, rules) VALUES (?, ?, ?, ?)',
-      [req.user.id, name, description || null, JSON.stringify(rules)]
-    );
-
-    await auditLog({ userId: req.user.id, action: 'SEGMENT_CREATE', recordId: String(result.insertId), newValue: rules });
-    res.status(201).json(success({ id: result.insertId }));
+    const id = await SegmentModel.createSegment(req.user.id, name, description, rules);
+    await auditLog({ userId: req.user.id, action: 'SEGMENT_CREATE', recordId: String(id), newValue: rules });
+    res.status(201).json(success({ id }));
   } catch (err) {
     next(err);
   }
@@ -147,25 +142,15 @@ router.post('/', async (req, res, next) => {
  *       404:
  *         description: Bulunamadı
  */
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', requirePermission('segments', 'create'), async (req, res, next) => {
   try {
-    const [[existing]] = await pool.execute(
-      'SELECT id, rules FROM segments WHERE id = ? AND is_active = 1',
-      [req.params.id]
-    );
+    const existing = await SegmentModel.getSegmentById(req.params.id);
     if (!existing) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
 
     const { name, description, rules } = req.body;
-    const fields = [];
-    const params = [];
-    if (name !== undefined)        { fields.push('name = ?');        params.push(name); }
-    if (description !== undefined) { fields.push('description = ?'); params.push(description); }
-    if (rules !== undefined)       { fields.push('rules = ?');       params.push(JSON.stringify(rules)); }
+    const affected = await SegmentModel.updateSegment(req.params.id, { name, description, rules });
+    if (affected === 0) return res.status(400).json(error('VALIDATION_ERROR', 'Güncellenecek alan yok'));
 
-    if (fields.length === 0) return res.status(400).json(error('VALIDATION_ERROR', 'Güncellenecek alan yok'));
-    params.push(req.params.id);
-
-    await pool.execute(`UPDATE segments SET ${fields.join(', ')} WHERE id = ?`, params);
     await auditLog({ userId: req.user.id, action: 'SEGMENT_UPDATE', recordId: String(req.params.id), oldValue: existing.rules, newValue: rules });
     res.json(success({ updated: true }));
   } catch (err) {
@@ -193,13 +178,10 @@ router.put('/:id', async (req, res, next) => {
  *       404:
  *         description: Bulunamadı
  */
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermission('segments', 'delete'), async (req, res, next) => {
   try {
-    const [result] = await pool.execute(
-      'UPDATE segments SET is_active = 0 WHERE id = ? AND is_active = 1',
-      [req.params.id]
-    );
-    if (result.affectedRows === 0) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
+    const affected = await SegmentModel.deleteSegment(req.params.id);
+    if (affected === 0) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
     await auditLog({ userId: req.user.id, action: 'SEGMENT_DELETE', recordId: String(req.params.id) });
     res.json(success({ deleted: true }));
   } catch (err) {
@@ -227,32 +209,46 @@ router.delete('/:id', async (req, res, next) => {
  *       404:
  *         description: Bulunamadı
  */
-router.get('/:id/preview', async (req, res, next) => {
+/**
+ * @swagger
+ * /api/v1/segments/{id}/analytics:
+ *   get:
+ *     summary: Segment analitik özeti
+ *     tags: [Segments]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Müşteri sayısı, ciro, AOV, top kategoriler, kanal dağılımı
+ *       404:
+ *         description: Bulunamadı
+ */
+router.get('/:id/analytics', async (req, res, next) => {
   try {
-    const [[segment]] = await pool.execute(
-      'SELECT rules FROM segments WHERE id = ? AND is_active = 1',
-      [req.params.id]
-    );
+    const segment = await SegmentModel.getSegmentById(req.params.id);
     if (!segment) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
 
     const rules = typeof segment.rules === 'string' ? JSON.parse(segment.rules) : segment.rules;
-    const conditions = [];
-    const params = [];
+    const analytics = await getSegmentAnalytics(rules);
+    res.json(success(analytics));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    if (rules.channel)  { conditions.push('o.channel = ?');        params.push(rules.channel); }
-    if (rules.campaign) { conditions.push('o.campaign_name = ?');  params.push(rules.campaign); }
-    if (rules.city)     { conditions.push('c.city = ?');           params.push(rules.city); }
+router.get('/:id/preview', async (req, res, next) => {
+  try {
+    const segment = await SegmentModel.getSegmentById(req.params.id);
+    if (!segment) return res.status(404).json(error('NOT_FOUND', 'Segment bulunamadı'));
 
-    const join = rules.city ? 'JOIN customers c ON o.customer_id = c.customer_id' : '';
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-
-    const [[counts]] = await pool.execute(
-      `SELECT COUNT(DISTINCT o.order_id) AS matching_orders,
-              COUNT(DISTINCT o.customer_id) AS matching_customers
-       FROM orders o ${join} ${where}`,
-      params
-    );
-
+    const rules = typeof segment.rules === 'string' ? JSON.parse(segment.rules) : segment.rules;
+    const counts = await SegmentModel.previewSegment(rules);
     res.json(success({ rules, matching_orders: counts.matching_orders, matching_customers: counts.matching_customers }));
   } catch (err) {
     next(err);

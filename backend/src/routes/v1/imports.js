@@ -4,7 +4,7 @@ const router = require('express').Router();
 const multer = require('multer');
 const path   = require('path');
 const os     = require('os');
-const { requireRole } = require('../../middleware/auth');
+const { requirePermission } = require('../../middleware/auth');
 const ctrl = require('../../controllers/importController');
 
 const upload = multer({
@@ -53,7 +53,7 @@ const upload = multer({
  *       400:
  *         description: Dosya yok veya geçersiz source_table
  */
-router.post('/', requireRole('admin', 'marketing'), upload.single('file'), ctrl.upload);
+router.post('/', requirePermission('import', 'create'), upload.single('file'), ctrl.upload);
 
 /**
  * @swagger
@@ -156,7 +156,7 @@ router.get('/:id/preview', ctrl.previewImport);
  *       200:
  *         description: Eşleme onaylandı
  */
-router.post('/:id/map-columns', requireRole('admin', 'marketing'), ctrl.mapColumns);
+router.post('/:id/map-columns', requirePermission('import', 'create'), ctrl.mapColumns);
 
 /**
  * @swagger
@@ -176,7 +176,7 @@ router.post('/:id/map-columns', requireRole('admin', 'marketing'), ctrl.mapColum
  *       200:
  *         description: Doğrulama raporu
  */
-router.post('/:id/validate', requireRole('admin', 'marketing'), ctrl.validateImport);
+router.post('/:id/validate', requirePermission('import', 'create'), ctrl.validateImport);
 
 /**
  * @swagger
@@ -198,7 +198,7 @@ router.post('/:id/validate', requireRole('admin', 'marketing'), ctrl.validateImp
  *       409:
  *         description: Zaten commit edilmiş
  */
-router.post('/:id/commit', requireRole('admin', 'marketing'), ctrl.commit);
+router.post('/:id/commit', requirePermission('import', 'create'), ctrl.commit);
 
 /**
  * @swagger
@@ -250,6 +250,6 @@ router.get('/:id/errors', ctrl.getErrors);
  *       409:
  *         description: Rollback yapılamaz
  */
-router.delete('/:id', requireRole('admin'), ctrl.rollback);
+router.delete('/:id', requirePermission('import', 'create'), ctrl.rollback);
 
 module.exports = router;

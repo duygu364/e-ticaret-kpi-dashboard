@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFilters } from '../../hooks/useFilters';
 import { getChannels } from '../../services/api';
+import SearchableSelect from '../ui/SearchableSelect';
 
 export default function ChannelFilter() {
   const { filters, setFilter } = useFilters();
@@ -13,26 +14,13 @@ export default function ChannelFilter() {
   }, []);
 
   return (
-    <select
+    <SearchableSelect
       value={filters.channel}
-      onChange={(e) => setFilter('channel', e.target.value)}
-      style={{
-        padding: '6px 10px',
-        background: 'var(--color-bg-card)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 6,
-        color: filters.channel ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
-        fontSize: 13,
-        fontFamily: 'inherit',
-        outline: 'none',
-        cursor: 'pointer',
-        minWidth: 130,
-      }}
-    >
-      <option value="">Tüm Kanallar</option>
-      {options.map(ch => (
-        <option key={ch} value={ch}>{ch}</option>
-      ))}
-    </select>
+      onChange={v => setFilter('channel', v)}
+      options={options}
+      placeholder="Tüm Kanallar"
+      allLabel="Tüm Kanallar"
+      minWidth={150}
+    />
   );
 }

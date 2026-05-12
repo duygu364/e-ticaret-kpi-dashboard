@@ -12,6 +12,10 @@ backend/.env
 backend/test_*.js
 backend/import_all.js
 
+# SQLite test dosyası
+*.sqlite
+backend/database.sqlite
+
 # Build çıktıları
 frontend/dist/
 
@@ -26,6 +30,9 @@ npm-debug.log*
 # Yüklenen dosyalar (büyük binary'ler)
 uploads/
 database/fixtures/raw/*.csv
+
+# Docker seed verisi (şifreler + kişisel veri içerir)
+database/docker/
 
 # Claude sistem dosyaları
 .claude/scheduled_tasks.lock

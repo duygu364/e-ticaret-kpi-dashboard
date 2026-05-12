@@ -6,6 +6,9 @@
 **Genel İlerleme:** 14/14 faz tamamlandı
 **Son Güncelleme:** 2026-04-25
 
+> **v2 İyileştirmeler:** 14 faz sonrası yapılan sistem düzeltmeleri, güvenlik, responsive ve yeni özellikler
+> `v2/PROCESS_V2.md` dosyasında takip edilmektedir.
+
 ---
 
 ## Tamamlanan Fazlar

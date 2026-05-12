@@ -1,9 +1,10 @@
 'use strict';
 
 const router = require('express').Router();
-const { pool } = require('../../config/database');
+const ExportDataModel = require('../../models/exportData');
 const { success, error } = require('../../utils/formatters');
 const { auditLog } = require('../../utils/auditLogger');
+const { requirePermission } = require('../../middleware/auth');
 
 /**
  * @swagger
@@ -43,35 +44,20 @@ const { auditLog } = require('../../utils/auditLogger');
  *         description: Tablo verisi JSON formatında
  *       400:
  *         description: Geçersiz tablo adı
+ *       403:
+ *         description: Viewer rolü export yapamaz
  */
-const ALLOWED_TABLES = new Set([
-  'kpi_daily_traffic', 'kpi_daily_ads', 'kpi_daily_sales',
-  'agg_channel_performance', 'agg_campaign_performance',
-  'agg_product_performance', 'agg_cohort_retention',
-]);
-
-router.get('/', async (req, res, next) => {
+router.get('/', requirePermission('export', 'export'), async (req, res, next) => {
   try {
-    const { table, date_from, date_to } = req.query;
-
-    if (!table || !ALLOWED_TABLES.has(table)) {
-      return res.status(400).json(error('INVALID_TABLE', `Geçerli tablo adları: ${[...ALLOWED_TABLES].join(', ')}`));
-    }
-
-    const conditions = [];
-    const params = [];
-    const dateField = table.startsWith('agg_cohort') ? 'cohort_month' : 'date';
-
-    if (date_from) { conditions.push(`${dateField} >= ?`); params.push(date_from); }
-    if (date_to)   { conditions.push(`${dateField} <= ?`); params.push(date_to); }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-
-    // tablo adı ALLOWED_TABLES ile doğrulandı — injection güvenli
-    const [rows] = await pool.execute(`SELECT * FROM ${table} ${where} LIMIT 50000`, params);
-
+    const { table, date_from, date_to, channel, platform, brand, category } = req.query;
+    const filters = { channel, platform, brand, category };
+    const rows = await ExportDataModel.getTableData(table, date_from, date_to, filters);
     await auditLog({ userId: req.user.id, action: 'EXPORT', tableName: table, recordId: String(rows.length) });
     res.json(success({ table, rows }, { total: rows.length }));
   } catch (err) {
+    if (err.code === 'INVALID_TABLE') {
+      return res.status(400).json(error('INVALID_TABLE', err.message));
+    }
     next(err);
   }
 });

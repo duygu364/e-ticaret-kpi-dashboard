@@ -2,15 +2,19 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { login as loginApi } from '../../services/api';
-import logo from '../../assets/logo/sporthink-logo-black.png';
+import logoDark from '../../assets/logo/sporthink-logo-white.png';
+import logoLight from '../../assets/logo/sporthink-logo-black.png';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const isDark = localStorage.getItem('darkMode') === 'true';
+  const logo = isDark ? logoDark : logoLight;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -18,8 +22,8 @@ export default function Login() {
     setError('');
     try {
       const res = await loginApi(email, password);
-      const { token, user } = res.data.data;
-      login(token, user);
+      const { token, user, permissions } = res.data.data;
+      login(token, user, permissions);
       navigate('/');
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Giriş başarısız');
@@ -98,25 +102,77 @@ export default function Login() {
             <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
               Şifre
             </label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              placeholder="••••••••"
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                background: 'var(--color-bg-page)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 8,
-                color: 'var(--color-text-primary)',
-                fontSize: 14,
-                outline: 'none',
-                fontFamily: 'inherit',
-              }}
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="••••••••"
+                style={{
+                  width: '100%',
+                  padding: '10px 40px 10px 14px',
+                  background: 'var(--color-bg-page)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 8,
+                  color: 'var(--color-text-primary)',
+                  fontSize: 14,
+                  outline: 'none',
+                  fontFamily: 'inherit',
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--color-text-muted)',
+                  padding: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                aria-label={showPassword ? "Şifreyi Gizle" : "Şifreyi Göster"}
+              >
+                {showPassword ? (
+                  /* Açık göz — üst kapak + alt kapak + iris, lash'li üst ark */
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M2 12 C6 7 18 7 22 12"/>
+                    <path d="M2 12 C6 17 18 17 22 12"/>
+                    <circle cx="12" cy="12" r="2.5"/>
+                    <line x1="8.5" y1="9.5" x2="7.5" y2="7"/>
+                    <line x1="12" y1="8.5" x2="12" y2="6"/>
+                    <line x1="15.5" y1="9.5" x2="16.5" y2="7"/>
+                  </svg>
+                ) : (
+                  /* Kapalı göz — üst kapak arkı + aşağı sarkan lash'ler */
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M2 12 C6 7 18 7 22 12"/>
+                    <line x1="8.5" y1="10.5" x2="7.5" y2="13.5"/>
+                    <line x1="12" y1="10" x2="12" y2="13.5"/>
+                    <line x1="15.5" y1="10.5" x2="16.5" y2="13.5"/>
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div style={{ marginBottom: 24, textAlign: 'right' }}>
+            <a 
+              href="/forgot-password" 
+              style={{ fontSize: 13, color: 'var(--color-text-secondary)', textDecoration: 'none', fontWeight: 500, transition: 'color 0.2s' }}
+              onMouseEnter={(e) => e.target.style.color = 'var(--color-text-primary)'}
+              onMouseLeave={(e) => e.target.style.color = 'var(--color-text-secondary)'}
+            >
+              Şifremi Unuttum
+            </a>
           </div>
 
           <button

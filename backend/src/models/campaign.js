@@ -26,4 +26,34 @@ async function findNames() {
   return rows;
 }
 
-module.exports = { findAll, findByName, findNames };
+async function getProductsByCampaign({ campaignName, date_from, date_to } = {}) {
+  const conditions = [
+    'o.campaign_name = ?',
+    'o.order_status IN (\'completed\', \'shipped\')',
+    'o.campaign_name IS NOT NULL',
+  ];
+  const params = [campaignName];
+
+  if (date_from) { conditions.push('o.order_date >= ?'); params.push(date_from); }
+  if (date_to)   { conditions.push('o.order_date <= ?'); params.push(date_to); }
+
+  const sql = `
+    SELECT
+      oi.item_id,
+      oi.item_name,
+      oi.item_brand,
+      oi.item_category,
+      SUM(oi.quantity)                    AS total_quantity,
+      COUNT(DISTINCT oi.order_id)         AS orders_count,
+      SUM(oi.line_total - oi.discount_amount - oi.refund_amount) AS net_revenue
+    FROM order_items oi
+    JOIN orders o ON o.order_id = oi.order_id
+    WHERE ${conditions.join(' AND ')}
+    GROUP BY oi.item_id, oi.item_name, oi.item_brand, oi.item_category
+    ORDER BY net_revenue DESC
+  `;
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+}
+
+module.exports = { findAll, findByName, findNames, getProductsByCampaign };

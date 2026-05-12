@@ -9,7 +9,7 @@ export default function KpiGrid({ title, children }) {
       </p>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
         gap: 14,
       }}>
         {children}

@@ -28,6 +28,9 @@ async function compute(conn, refreshLogId) {
 
   // Her cohort + offset kombinasyonu için aktif müşteri ve gelir
   // offset_month = ay farkı (period_diff)
+  // KRİTİK: Yalnızca cohortTotals'a giren müşteriler sayılır —
+  // yani cohort ayında en az bir completed/shipped siparişi olanlar.
+  // Bu filtre olmadan future_fod anomalisi retention > 1 üretir.
   const [activityRows] = await conn.execute(`
     SELECT
       DATE_FORMAT(c.first_order_date, '%Y-%m')  AS cohort_month,
@@ -42,6 +45,12 @@ async function compute(conn, refreshLogId) {
     JOIN customers c ON o.customer_id = c.customer_id
     WHERE c.first_order_date IS NOT NULL
       AND o.order_status IN ('completed', 'shipped')
+      AND EXISTS (
+        SELECT 1 FROM orders o2
+        WHERE o2.customer_id = c.customer_id
+          AND o2.order_status IN ('completed', 'shipped')
+          AND DATE_FORMAT(o2.order_date, '%Y-%m') = DATE_FORMAT(c.first_order_date, '%Y-%m')
+      )
     GROUP BY
       DATE_FORMAT(c.first_order_date, '%Y-%m'),
       PERIOD_DIFF(

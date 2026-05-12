@@ -1,183 +1,207 @@
 import { useState } from 'react';
 import { useFilters } from '../../hooks/useFilters';
-import { formatDate } from '../../utils/format';
-import DateRangePicker from './DateRangePicker';
+import PeriodPicker from './PeriodPicker';
 import ChannelFilter from './ChannelFilter';
 import CampaignFilter from './CampaignFilter';
 import DeviceFilter from './DeviceFilter';
 import CityFilter from './CityFilter';
+import SegmentFilter from './SegmentFilter';
 import AdvancedFilters from './AdvancedFilters';
 
 function hasActiveAdvanced(filters) {
-  return filters.revenueMin || filters.revenueMax || filters.roasMin || filters.roasMax;
+  return filters.revenueMin || filters.revenueMax || filters.roasMin || filters.roasMax || filters.ordersMin || filters.ordersMax;
 }
 
-function FilterChip({ label, onRemove }) {
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
-      fontSize: 12, fontWeight: 500,
-      color: 'var(--color-text-secondary)',
-      background: 'var(--color-bg-page)',
-      border: '1px solid var(--color-border)',
-      padding: '3px 10px', borderRadius: 20,
-    }}>
-      {label}
-      {onRemove && (
-        <button
-          onClick={onRemove}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1, color: 'var(--color-text-muted)', fontSize: 13 }}
-        >×</button>
-      )}
-    </span>
-  );
-}
+const FilterIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+  </svg>
+);
 
-function ActiveFilterSummary({ filters, setFilter }) {
-  const chips = [];
+const CloseIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
 
-  if (filters.dateFrom && filters.dateTo) {
-    chips.push({ key: 'date', label: `${formatDate(filters.dateFrom)} – ${formatDate(filters.dateTo)}` });
-  }
-  if (filters.channel)  chips.push({ key: 'channel',  label: filters.channel,  onRemove: () => setFilter('channel', '') });
-  if (filters.campaign) chips.push({ key: 'campaign', label: filters.campaign, onRemove: () => setFilter('campaign', '') });
-  if (filters.device)   chips.push({ key: 'device',   label: filters.device,   onRemove: () => setFilter('device', '') });
-  if (filters.city)     chips.push({ key: 'city',     label: filters.city,     onRemove: () => setFilter('city', '') });
-
-  if (chips.length === 0) return null;
-
-  return (
-    <div style={{
-      display: 'flex', flexWrap: 'wrap', gap: 6,
-      padding: '8px 16px 10px',
-      borderTop: '1px solid var(--color-border-light)',
-    }}>
-      {chips.map(c => <FilterChip key={c.key} label={c.label} onRemove={c.onRemove} />)}
-    </div>
-  );
-}
-
-function ActiveBadge({ count }) {
-  if (!count) return null;
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      width: 16, height: 16, borderRadius: '50%',
-      background: 'var(--color-brand)', color: '#fff',
-      fontSize: 10, fontWeight: 700, marginLeft: 4,
-    }}>{count}</span>
-  );
-}
-
-export default function FilterPanel() {
-  const { filters, setFilter, resetFilters } = useFilters();
+export default function FilterPanel({ show = ['date', 'channel', 'campaign', 'device', 'city', 'advanced', 'segment'] }) {
+  const { filters, setFilter, setFilters, resetFilters } = useFilters();
+  const [open, setOpen] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
 
-  const advancedCount = [filters.revenueMin, filters.revenueMax, filters.roasMin, filters.roasMax]
-    .filter(Boolean).length;
+  // Segment aktifken channel/campaign/city chip'leri gizlenir; tek "Segment: X" chip'i gösterilir
+  const segmentChip = filters.segmentName
+    ? {
+        key: 'segment',
+        label: `Segment: ${filters.segmentName}`,
+        onRemove: () => setFilters({ segmentId: '', segmentName: '', channel: '', campaign: '', city: '' }),
+      }
+    : null;
 
-  const hasAnyFilter =
-    filters.channel || filters.campaign || filters.device || filters.city || hasActiveAdvanced(filters);
+  const activeChips = segmentChip
+    ? [
+        segmentChip,
+        show.includes('device') && filters.device && { key: 'device', label: filters.device, onRemove: () => setFilter('device', '') },
+      ].filter(Boolean)
+    : [
+        show.includes('channel') && filters.channel  && { key: 'channel',  label: filters.channel,  onRemove: () => setFilter('channel', '') },
+        show.includes('campaign') && filters.campaign && { key: 'campaign', label: filters.campaign, onRemove: () => setFilter('campaign', '') },
+        show.includes('device') && filters.device   && { key: 'device',   label: filters.device,   onRemove: () => setFilter('device', '') },
+        show.includes('city') && filters.city     && { key: 'city',     label: filters.city,     onRemove: () => setFilter('city', '') },
+      ].filter(Boolean);
+
+  const advancedCount = [filters.revenueMin, filters.revenueMax, filters.roasMin, filters.roasMax, filters.ordersMin, filters.ordersMax].filter(Boolean).length;
+  const hasAny = activeChips.length > 0 || hasActiveAdvanced(filters);
 
   return (
-    <div style={{
-      background: 'var(--color-bg-card)',
-      border: '1px solid var(--color-border)',
-      borderRadius: 10,
-      marginBottom: 24,
-      overflow: 'hidden',
-    }}>
-      {/* Panel başlığı */}
+    <div>
+      {/* ── Filtre çubuğu ── */}
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '10px 16px',
-        borderBottom: collapsed ? 'none' : '1px solid var(--color-border-light)',
+        display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+        background: 'var(--color-bg-card)',
+        border: `1px solid ${open ? 'var(--color-brand-border)' : 'var(--color-border)'}`,
+        borderRadius: open ? '10px 10px 0 0' : 'var(--r-lg)',
+        padding: '8px 14px',
+        boxShadow: 'var(--shadow-sm)',
+        transition: 'border-color 120ms, border-radius 120ms',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-          </svg>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            Filtreler
-          </span>
-          {hasAnyFilter && (
-            <span style={{
-              fontSize: 11, color: 'var(--color-brand)',
-              background: 'var(--color-brand-light)',
-              padding: '1px 7px', borderRadius: 10,
-            }}>Aktif</span>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {hasAnyFilter && (
-            <button
-              onClick={resetFilters}
+
+        {/* Dönem seçici */}
+        {show.includes('date') && <PeriodPicker />}
+
+        {/* Separator */}
+        {activeChips.length > 0 && (
+          <div style={{ width: 1, height: 18, background: 'var(--color-border)', flexShrink: 0 }} />
+        )}
+
+        {/* Aktif filtre chip'leri */}
+        {activeChips.map(c => {
+          const isSegment = c.key === 'segment';
+          return (
+            <span
+              key={c.key}
               style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 12, color: 'var(--color-text-muted)',
-                padding: '3px 8px', borderRadius: 5,
+                display: 'inline-flex', alignItems: 'center', gap: 4,
+                fontSize: 12, fontWeight: 600,
+                padding: '3px 8px 3px 10px',
+                borderRadius: 'var(--r-full)',
+                background: isSegment ? '#EEF4FF' : 'var(--color-brand-light)',
+                color: isSegment ? '#3538CD' : 'var(--color-brand)',
+                border: `1px solid ${isSegment ? '#C7D7FD' : 'var(--color-brand-border)'}`,
               }}
             >
-              Sıfırla
-            </button>
+              {c.label}
+              <button
+                onClick={c.onRemove}
+                style={{
+                  background: 'none', border: 'none', cursor: 'pointer',
+                  padding: '0 2px', lineHeight: 1,
+                  color: isSegment ? '#3538CD' : 'var(--color-brand)',
+                  fontSize: 14, opacity: 0.7,
+                }}
+              >×</button>
+            </span>
+          );
+        })}
+
+        {/* Filtre ekle butonu */}
+        <button
+          onClick={() => setOpen(v => !v)}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+            height: 28, padding: '0 10px',
+            fontSize: 12, fontWeight: 500,
+            background: open ? 'var(--color-brand-light)' : 'transparent',
+            color: open ? 'var(--color-brand)' : 'var(--color-text-muted)',
+            border: `1px ${open ? 'solid' : 'dashed'} ${open ? 'var(--color-brand-border)' : 'var(--color-border)'}`,
+            borderRadius: 'var(--r-full)',
+            cursor: 'pointer',
+            transition: 'all 120ms',
+          }}
+        >
+          <FilterIcon />
+          {open ? 'Filtreler Açık' : 'Filtre Ekle'}
+          {activeChips.length > 0 && !open && (
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              width: 16, height: 16, borderRadius: '50%',
+              background: 'var(--color-brand)', color: '#fff',
+              fontSize: 10, fontWeight: 700, marginLeft: 2,
+            }}>{activeChips.length}</span>
           )}
-          <button
-            onClick={() => setCollapsed(c => !c)}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: 'var(--color-text-muted)', padding: 4, lineHeight: 1,
-              transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
-              transition: 'transform 0.2s',
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
+        </button>
+
+        {/* Sağ taraf */}
+        <div style={{ flex: 1 }} />
+
+        {hasAny && (
+          <button className="btn btn-ghost btn-sm" onClick={resetFilters}>
+            Temizle
           </button>
-        </div>
+        )}
+        {open && (
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setOpen(false)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            <CloseIcon /> Kapat
+          </button>
+        )}
       </div>
 
-      {/* Filtre alanları */}
-      {!collapsed && (
-        <div style={{ padding: '12px 16px' }}>
+      {/* ── Inline genişleyen panel (position: absolute değil — KPI kartları gizlemez) ── */}
+      {open && (
+        <div style={{
+          background: 'var(--color-bg-card)',
+          border: '1px solid var(--color-brand-border)',
+          borderTop: 'none',
+          borderRadius: '0 0 10px 10px',
+          padding: '14px 16px',
+          boxShadow: 'var(--shadow-md)',
+        }}>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <DateRangePicker />
-            <ChannelFilter />
-            <CampaignFilter />
-            <DeviceFilter />
-            <CityFilter />
-            <button
+            {show.includes('segment') && <SegmentFilter />}
+            {show.includes('segment') && <div style={{ width: 1, height: 28, background: 'var(--color-border)', flexShrink: 0 }} />}
+            {show.includes('channel') && <ChannelFilter />}
+            {show.includes('campaign') && <CampaignFilter />}
+            {show.includes('device') && <DeviceFilter />}
+            {show.includes('city') && <CityFilter />}
+            {show.includes('advanced') && (
+              <button
               onClick={() => setShowAdvanced(s => !s)}
               style={{
-                padding: '6px 12px',
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                height: 36, padding: '0 12px',
+                fontSize: 13, fontWeight: 500,
                 background: showAdvanced ? 'var(--color-brand-light)' : 'var(--color-bg-page)',
-                border: `1px solid ${showAdvanced ? 'var(--color-brand-border)' : 'var(--color-border)'}`,
-                borderRadius: 6,
                 color: showAdvanced ? 'var(--color-brand)' : 'var(--color-text-secondary)',
-                fontSize: 13,
-                fontFamily: 'inherit',
+                border: `1px solid ${showAdvanced ? 'var(--color-brand-border)' : 'var(--color-border)'}`,
+                borderRadius: 'var(--r-md)',
                 cursor: 'pointer',
-                display: 'flex', alignItems: 'center',
+                fontFamily: 'inherit',
               }}
             >
               Gelişmiş
-              <ActiveBadge count={advancedCount} />
-            </button>
+              {advancedCount > 0 && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  width: 16, height: 16, borderRadius: '50%',
+                  background: 'var(--color-brand)', color: '#fff',
+                  fontSize: 10, fontWeight: 700,
+                }}>{advancedCount}</span>
+              )}
+              </button>
+            )}
           </div>
 
-          {showAdvanced && (
-            <div style={{
-              marginTop: 12, paddingTop: 12,
-              borderTop: '1px solid var(--color-border-light)',
-            }}>
+          {show.includes('advanced') && showAdvanced && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--color-border-light)' }}>
               <AdvancedFilters />
             </div>
           )}
         </div>
       )}
-
-      <ActiveFilterSummary filters={filters} setFilter={setFilter} />
     </div>
   );
 }

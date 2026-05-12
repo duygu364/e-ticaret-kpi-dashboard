@@ -3,6 +3,7 @@
 const path = require('path');
 const fs   = require('fs');
 const importModel   = require('../models/import');
+const userModel     = require('../models/user');
 const { preview, parseFile } = require('../importer/previewer');
 const { validateRows }       = require('../importer/validator');
 const { checkDuplicate }     = require('../importer/duplicateChecker');
@@ -11,6 +12,24 @@ const { runAllKpi }          = require('../kpi/runner');
 const { success, error }     = require('../utils/formatters');
 const { auditLog }           = require('../utils/auditLogger');
 const { pool }               = require('../config/database');
+const notificationModel      = require('../models/notification');
+
+const SOURCE_LABELS = {
+  ga4_traffic: 'GA4 Trafik', ga4_item_interactions: 'GA4 Ürün Etkileşimleri',
+  meta_ads: 'Meta Ads', meta_ads_breakdowns: 'Meta Ads Kırılımları',
+  google_ads: 'Google Ads', orders: 'Siparişler', order_items: 'Sipariş Kalemleri',
+  products: 'Ürünler', customers: 'Müşteriler', campaigns: 'Kampanyalar',
+  channel_mapping: 'Kanal Eşleşmeleri',
+};
+
+
+
+async function normalizeChannels() {
+  const [mappings] = await pool.execute('SELECT source, medium, channel_group FROM channel_mapping');
+  for (const m of mappings) {
+    await pool.execute('UPDATE orders SET channel = ? WHERE source = ? AND medium = ?', [m.channel_group, m.source, m.medium]);
+  }
+}
 
 // Mapping config'leri sourceName → config objesi
 const MAPPINGS = {
@@ -225,13 +244,38 @@ async function commit(req, res, next) {
     // Tam parse
     const { rows } = await parseFile(filePath, Infinity);
 
-    // Import pipeline
-    const result = await runImport({ rows, mapping, importId: imp.id });
+    let result;
+    try {
+      result = await runImport({ rows, mapping, importId: imp.id });
+    } catch (importErr) {
+      // Import başarısız — failure bildirimi gönder
+      const srcLabel = SOURCE_LABELS[imp.source_table] || imp.source_table;
+      await notificationModel.create({
+        userId: req.user.id,
+        title: `Import Başarısız: ${srcLabel}`,
+        body: `${imp.filename} içe aktarılamadı: ${importErr.message}`,
+        type: 'error',
+        link: '/import'
+      });
+      throw importErr;
+    }
 
-    // KPI'ı arka planda tetikle (hata import'u engellemez)
-    runAllKpi().catch(e => console.error('[KPI] Tetikleme hatası:', e.message));
+    // Kanal normalizasyonu + KPI arka planda tetiklenir (hata import'u engellemez)
+    normalizeChannels()
+      .then(() => runAllKpi())
+      .catch(e => console.error('[Import] Normalize/KPI hatası:', e.message));
 
     await auditLog({ userId: req.user.id, action: 'IMPORT_COMMIT', tableName: 'imports', recordId: imp.id, newValue: { successRows: result.successRows, errorRows: result.errorRows }, ipAddress: req.ip });
+
+    // Import başarılı — success bildirimi gönder (arka planda)
+    const srcLabel = SOURCE_LABELS[imp.source_table] || imp.source_table;
+    await notificationModel.create({
+      userId: req.user.id,
+      title: `Import Tamamlandı: ${srcLabel}`,
+      body: `${imp.filename} başarıyla işlendi. Başarılı: ${result.successRows}, Hatalı: ${result.errorRows || 0}`,
+      type: 'success',
+      link: '/import'
+    });
 
     res.json(success(result));
   } catch (err) {

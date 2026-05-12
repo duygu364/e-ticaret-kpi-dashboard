@@ -1,9 +1,12 @@
 'use strict';
 
 const router = require('express').Router();
-const { pool } = require('../../config/database');
+const ViewModel = require('../../models/view');
 const { success, error } = require('../../utils/formatters');
 const { auditLog } = require('../../utils/auditLogger');
+const { requirePermission } = require('../../middleware/auth');
+
+router.use(requirePermission('views', 'view'));
 
 /**
  * @swagger
@@ -26,10 +29,7 @@ const { auditLog } = require('../../utils/auditLogger');
  */
 router.get('/', async (req, res, next) => {
   try {
-    const [rows] = await pool.execute(
-      'SELECT * FROM saved_views WHERE user_id = ? ORDER BY is_default DESC, updated_at DESC',
-      [req.user.id]
-    );
+    const rows = await ViewModel.getAllViews(req.user.id);
     res.json(success({ views: rows }, { total: rows.length }));
   } catch (err) {
     next(err);
@@ -58,10 +58,7 @@ router.get('/', async (req, res, next) => {
  */
 router.get('/:id', async (req, res, next) => {
   try {
-    const [[view]] = await pool.execute(
-      'SELECT * FROM saved_views WHERE id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    const view = await ViewModel.getViewById(req.params.id, req.user.id);
     if (!view) return res.status(404).json(error('NOT_FOUND', 'Görünüm bulunamadı'));
     res.json(success({ view }));
   } catch (err) {
@@ -99,27 +96,15 @@ router.get('/:id', async (req, res, next) => {
  *       201:
  *         description: Görünüm oluşturuldu
  */
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermission('views', 'create'), async (req, res, next) => {
   try {
     const { name, description, layout, filters, is_default = false } = req.body;
     if (!name || !layout) {
       return res.status(400).json(error('VALIDATION_ERROR', 'name ve layout zorunlu'));
     }
-
-    if (is_default) {
-      await pool.execute(
-        'UPDATE saved_views SET is_default = 0 WHERE user_id = ?',
-        [req.user.id]
-      );
-    }
-
-    const [result] = await pool.execute(
-      'INSERT INTO saved_views (user_id, name, description, layout, filters, is_default) VALUES (?, ?, ?, ?, ?, ?)',
-      [req.user.id, name, description || null, JSON.stringify(layout), filters ? JSON.stringify(filters) : null, is_default ? 1 : 0]
-    );
-
-    await auditLog({ userId: req.user.id, action: 'VIEW_CREATE', recordId: String(result.insertId) });
-    res.status(201).json(success({ id: result.insertId }));
+    const id = await ViewModel.createView(req.user.id, name, description, layout, filters, is_default);
+    await auditLog({ userId: req.user.id, action: 'VIEW_CREATE', recordId: String(id) });
+    res.status(201).json(success({ id }));
   } catch (err) {
     next(err);
   }
@@ -162,34 +147,49 @@ router.post('/', async (req, res, next) => {
  *       404:
  *         description: Bulunamadı
  */
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', requirePermission('views', 'create'), async (req, res, next) => {
   try {
-    const [[existing]] = await pool.execute(
-      'SELECT id FROM saved_views WHERE id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    const existing = await ViewModel.getViewById(req.params.id, req.user.id);
     if (!existing) return res.status(404).json(error('NOT_FOUND', 'Görünüm bulunamadı'));
 
     const { name, description, layout, filters, is_default } = req.body;
-    const fields = [];
-    const params = [];
-    if (name !== undefined)        { fields.push('name = ?');        params.push(name); }
-    if (description !== undefined) { fields.push('description = ?'); params.push(description); }
-    if (layout !== undefined)      { fields.push('layout = ?');      params.push(JSON.stringify(layout)); }
-    if (filters !== undefined)     { fields.push('filters = ?');     params.push(JSON.stringify(filters)); }
-    if (is_default !== undefined) {
-      if (is_default) {
-        await pool.execute('UPDATE saved_views SET is_default = 0 WHERE user_id = ?', [req.user.id]);
-      }
-      fields.push('is_default = ?');
-      params.push(is_default ? 1 : 0);
-    }
+    const affected = await ViewModel.updateView(req.params.id, req.user.id, { name, description, layout, filters, is_default });
+    if (affected === 0) return res.status(400).json(error('VALIDATION_ERROR', 'Güncellenecek alan yok'));
 
-    if (fields.length === 0) return res.status(400).json(error('VALIDATION_ERROR', 'Güncellenecek alan yok'));
-    params.push(req.params.id);
-
-    await pool.execute(`UPDATE saved_views SET ${fields.join(', ')} WHERE id = ?`, params);
     await auditLog({ userId: req.user.id, action: 'VIEW_UPDATE', recordId: String(req.params.id) });
+    res.json(success({ updated: true }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * @swagger
+ * /api/v1/views/{id}/default:
+ *   put:
+ *     summary: Görünümü varsayılan yap
+ *     tags: [Views]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Varsayılan olarak ayarlandı
+ *       404:
+ *         description: Bulunamadı
+ */
+router.put('/:id/default', requirePermission('views', 'create'), async (req, res, next) => {
+  try {
+    const existing = await ViewModel.getViewById(req.params.id, req.user.id);
+    if (!existing) return res.status(404).json(error('NOT_FOUND', 'Görünüm bulunamadı'));
+
+    await ViewModel.updateView(req.params.id, req.user.id, { is_default: true });
+    await auditLog({ userId: req.user.id, action: 'VIEW_SET_DEFAULT', recordId: String(req.params.id) });
     res.json(success({ updated: true }));
   } catch (err) {
     next(err);
@@ -216,13 +216,10 @@ router.put('/:id', async (req, res, next) => {
  *       404:
  *         description: Bulunamadı
  */
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermission('views', 'delete'), async (req, res, next) => {
   try {
-    const [result] = await pool.execute(
-      'DELETE FROM saved_views WHERE id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
-    if (result.affectedRows === 0) return res.status(404).json(error('NOT_FOUND', 'Görünüm bulunamadı'));
+    const affected = await ViewModel.deleteView(req.params.id, req.user.id);
+    if (affected === 0) return res.status(404).json(error('NOT_FOUND', 'Görünüm bulunamadı'));
     await auditLog({ userId: req.user.id, action: 'VIEW_DELETE', recordId: String(req.params.id) });
     res.json(success({ deleted: true }));
   } catch (err) {

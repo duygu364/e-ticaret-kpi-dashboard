@@ -1,62 +1,111 @@
-function Skeleton({ width = '100%', height = 16, radius = 4 }) {
+function Skeleton({ width = '100%', height = 14, radius = 4 }) {
   return (
-    <div style={{
-      width, height, borderRadius: radius,
-      background: 'var(--color-border-light)',
-      animation: 'kpi-pulse 1.4s ease-in-out infinite',
-    }} />
+    <div style={{ width, height, borderRadius: radius }} className="skeleton" />
   );
 }
 
-function TrendBadge({ trend }) {
-  const isPos = trend >= 0;
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 2,
-      fontSize: 11, fontWeight: 600,
-      color: isPos ? 'var(--color-success)' : 'var(--color-danger)',
-      background: isPos ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',
-      padding: '2px 7px', borderRadius: 4,
-    }}>
-      {isPos ? '↑' : '↓'} {Math.abs(trend * 100).toFixed(1)}%
-    </span>
-  );
-}
-
-export default function KpiCard({ label, value, subtitle, trend, loading, hero }) {
-  const card = {
-    background: 'var(--color-bg-card)',
-    border: hero ? '1.5px solid var(--color-brand-border)' : '1px solid var(--color-border)',
-    borderRadius: 14,
-    padding: hero ? '28px 32px' : '20px 24px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: hero ? 12 : 10,
-  };
-
+export default function KpiCard({
+  label,
+  value,
+  prevValue,
+  prevLabel = 'Önceki',
+  trend,
+  loading,
+  color = 'var(--color-brand)',
+  // geriye dönük uyumluluk — artık kullanılmıyor
+  sparkData,
+  sparkColor,
+  hero,
+  subtitle,
+  skuTag,
+  isText = false,
+  inverseTrend = false,
+}) {
   if (loading) {
     return (
-      <div style={card}>
-        <Skeleton width="55%" height={hero ? 13 : 11} />
-        <Skeleton width="75%" height={hero ? 40 : 28} radius={6} />
-        <Skeleton width="35%" height={11} />
+      <div className="kpi-card">
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--color-gray-200)', borderRadius: 'var(--r-lg) var(--r-lg) 0 0' }} />
+        <Skeleton width="45%" height={9} />
+        <Skeleton width="60%" height={hero ? 30 : 22} radius={4} />
+        <Skeleton width="70%" height={9} />
       </div>
     );
   }
 
+  const isPos = trend != null && trend >= 0;
+  const isGood = inverseTrend ? !isPos : isPos;
+
   return (
-    <div style={card}>
-      <p style={{ fontSize: hero ? 12 : 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-        {label}
-      </p>
-      <p style={{ fontSize: hero ? 38 : 26, fontWeight: 700, color: 'var(--color-text-primary)', lineHeight: 1.1 }}>
-        {value ?? '—'}
-      </p>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 20 }}>
-        {trend != null && <TrendBadge trend={trend} />}
-        {subtitle && (
-          <p style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{subtitle}</p>
-        )}
+    <div className="kpi-card">
+      {/* Accent bar */}
+      <div style={{
+        position: 'absolute', top: 0, left: 0, right: 0,
+        height: 3,
+        background: color,
+        borderRadius: 'var(--r-lg) var(--r-lg) 0 0',
+      }} />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 64 }}>
+        {/* Left side: Label + Value */}
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+          <p style={{
+            fontSize: 10,
+            fontWeight: 700,
+            letterSpacing: '.05em',
+            textTransform: 'uppercase',
+            color: 'var(--color-text-muted)',
+            marginBottom: 4,
+          }}>
+            {label}
+          </p>
+          <p style={{
+            fontSize: isText ? 15 : (hero ? 32 : 28),
+            fontWeight: 700,
+            letterSpacing: isText ? '0' : '-.03em',
+            color: 'var(--color-text-primary)',
+            fontVariantNumeric: isText ? 'normal' : 'tabular-nums',
+            lineHeight: isText ? 1.3 : 1,
+            whiteSpace: isText ? 'normal' : 'nowrap',
+          }}>
+            {value ?? '—'}
+          </p>
+          {skuTag && (
+            <span style={{
+              display: 'inline-block',
+              marginTop: 4,
+              fontSize: 10,
+              fontWeight: 500,
+              fontFamily: 'monospace',
+              letterSpacing: '.03em',
+              color: 'var(--color-text-muted)',
+            }}>
+              {skuTag}
+            </span>
+          )}
+        </div>
+
+        {/* Right side: Trend + Prev Value */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center', textAlign: 'right', gap: 6 }}>
+          {trend != null && (
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 2,
+              fontSize: 11, fontWeight: 700,
+              padding: '3px 8px',
+              borderRadius: 'var(--r-full)',
+              background: isGood ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',
+              color: isGood ? 'var(--color-success)' : 'var(--color-danger)',
+            }}>
+              {isPos ? '↑' : '↓'} {Math.abs(trend * 100).toFixed(1)}%
+            </span>
+          )}
+          {prevValue != null ? (
+            <span style={{ fontSize: 10, color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+              {prevLabel}: <strong style={{ color: 'var(--color-text-secondary)' }}>{prevValue}</strong>
+            </span>
+          ) : subtitle ? (
+            <span style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>{subtitle}</span>
+          ) : null}
+        </div>
       </div>
     </div>
   );

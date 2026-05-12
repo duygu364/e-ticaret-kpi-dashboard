@@ -31,13 +31,47 @@ USE sporthink;
 CREATE TABLE users (
     id              INT             AUTO_INCREMENT PRIMARY KEY,
     email           VARCHAR(255)    NOT NULL UNIQUE,
-    password_hash   VARCHAR(255)    NOT NULL,
+    password_hash   VARCHAR(255)    NULL     COMMENT 'Davet edilenlerde ilk başta NULL olabilir',
     full_name       VARCHAR(255)    NOT NULL,
     role            ENUM('admin','marketing','viewer') NOT NULL DEFAULT 'viewer',
+    status          ENUM('active', 'invited', 'suspended') NOT NULL DEFAULT 'active',
     is_active       TINYINT(1)      NOT NULL DEFAULT 1,
     last_login_at   DATETIME        NULL,
     created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- ------------------------------------------------------------
+-- password_reset_tokens
+-- Şifre sıfırlama ve yeni kullanıcı davet token'ları
+-- ------------------------------------------------------------
+CREATE TABLE password_reset_tokens (
+    id              INT             AUTO_INCREMENT PRIMARY KEY,
+    user_id         INT             NOT NULL,
+    token           VARCHAR(255)    NOT NULL UNIQUE,
+    expires_at      DATETIME        NOT NULL,
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_password_reset_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- ------------------------------------------------------------
+-- notifications
+-- Uygulama içi (in-app) bildirimler
+-- ------------------------------------------------------------
+CREATE TABLE notifications (
+    id              INT             AUTO_INCREMENT PRIMARY KEY,
+    user_id         INT             NULL     COMMENT 'NULL ise global (herkese açık) bildirim',
+    title           VARCHAR(255)    NOT NULL,
+    body            TEXT            NOT NULL,
+    type            ENUM('info', 'success', 'warning', 'error') NOT NULL DEFAULT 'info',
+    is_read         TINYINT(1)      NOT NULL DEFAULT 0,
+    link            VARCHAR(500)    NULL     COMMENT 'Tıklanınca gidilecek sayfa rotası',
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_notifications_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- ------------------------------------------------------------

@@ -8,6 +8,7 @@ const channel = require('./channel');
 const campaign = require('./campaign');
 const product = require('./product');
 const cohort = require('./cohort');
+const notificationModel = require('../models/notification');
 
 // refresh_logs kaydını oluşturur (transaction dışı — hata olsa da kayıt kalır)
 async function createRefreshLog(tableName, triggeredBy) {
@@ -82,7 +83,51 @@ async function runCohortKpi(triggeredBy = null) {
   return runKpiModule('agg_cohort_retention', cohort.compute, triggeredBy);
 }
 
-// Tüm KPI hesaplamalarını sırayla çalıştırır (Faz 5 + Faz 6)
+// KPI hesabı sonrası ROAS düşüşü kontrolü.
+// Son iki günün toplamını karşılaştırır; %20'den fazla düşüşte bildirim üretir.
+async function checkRoasThreshold() {
+  try {
+    const [rows] = await pool.query(`
+      SELECT
+        DATE(date) AS day,
+        SUM(revenue) AS revenue,
+        SUM(spend)   AS spend
+      FROM kpi_daily_ads
+      WHERE date >= DATE_SUB(CURDATE(), INTERVAL 2 DAY)
+        AND spend > 0
+      GROUP BY DATE(date)
+      ORDER BY day DESC
+      LIMIT 2
+    `);
+
+    if (rows.length < 2) return; // karşılaştırma için yeterli veri yok
+
+    const [today, yesterday] = rows;
+    const roasToday     = Number(today.revenue)     / Number(today.spend);
+    const roasYesterday = Number(yesterday.revenue) / Number(yesterday.spend);
+
+    if (roasYesterday <= 0) return;
+
+    const drop = (roasYesterday - roasToday) / roasYesterday;
+    if (drop >= 0.20) {
+      await notificationModel.create({
+        userId: null, // tüm kullanıcılar görür
+        title:  'ROAS Düşüş Uyarısı',
+        body:   `Genel ROAS dün ${roasYesterday.toFixed(2)}x iken bugün ${roasToday.toFixed(2)}x'e düştü (%${Math.round(drop * 100)} düşüş). Kampanya harcamalarını ve dönüşümleri kontrol edin.`,
+        type:   'warning',
+        link:   '/campaigns',
+      });
+    }
+  } catch (err) {
+    // Bildirim hatası KPI hesabını durdurmamalı — sessizce logla
+    console.error('[runner] ROAS threshold check failed:', err.message);
+  }
+}
+
+// TODO Production: node-cron veya harici scheduler ile
+// her gece 02:00'de runAllKpi() çalıştırılmalı.
+// Örnek: cron.schedule('0 2 * * *', () => runAllKpi());
+// Şu an tetikleme: import commit sonrası otomatik VEYA POST /api/v1/kpi/run ile manuel.
 async function runAllKpi(triggeredBy = null) {
   const results = [];
   results.push(await runTrafficKpi(triggeredBy));
@@ -92,6 +137,7 @@ async function runAllKpi(triggeredBy = null) {
   results.push(await runCampaignKpi(triggeredBy));
   results.push(await runProductKpi(triggeredBy));
   results.push(await runCohortKpi(triggeredBy));
+  await checkRoasThreshold();
   return results;
 }
 

@@ -10,11 +10,20 @@ const DEFAULT_FILTERS = {
   campaign: '',
   device: '',
   city: '',
+  segmentId: '',
+  segmentName: '',
   revenueMin: '',
   revenueMax: '',
   roasMin: '',
   roasMax: '',
+  ordersMin: '',
+  ordersMax: '',
 };
+
+// Segment chip'i manuel dimension değişikliğinde otomatik temizlenir
+const SEGMENT_RESET_KEYS = new Set(['channel', 'campaign', 'city']);
+// API'ye gönderilmez — sadece UI state
+const EXCLUDE_FROM_API = new Set(['segmentId', 'segmentName']);
 
 const FilterContext = createContext(null);
 
@@ -22,7 +31,14 @@ export function FilterProvider({ children }) {
   const [filters, setFiltersState] = useState(DEFAULT_FILTERS);
 
   const setFilter = useCallback((key, value) => {
-    setFiltersState(prev => ({ ...prev, [key]: value }));
+    setFiltersState(prev => {
+      const next = { ...prev, [key]: value };
+      if (SEGMENT_RESET_KEYS.has(key)) {
+        next.segmentId   = '';
+        next.segmentName = '';
+      }
+      return next;
+    });
   }, []);
 
   const setFilters = useCallback((updates) => {
@@ -33,10 +49,10 @@ export function FilterProvider({ children }) {
     setFiltersState({ ...DEFAULT_FILTERS, ...getDefaultDates() });
   }, []);
 
-  // Boş değerleri atarak API'ye gönderilecek temiz params objesi
+  // Boş ve UI-only değerleri atarak API'ye gönderilecek temiz params objesi
   const apiParams = Object.fromEntries(
     Object.entries(filters)
-      .filter(([, v]) => v !== '')
+      .filter(([k, v]) => v !== '' && !EXCLUDE_FROM_API.has(k))
       .map(([k, v]) => {
         const urlKeyMap = {
           dateFrom: 'date_from',
@@ -45,6 +61,8 @@ export function FilterProvider({ children }) {
           revenueMax: 'revenue_max',
           roasMin: 'roas_min',
           roasMax: 'roas_max',
+          ordersMin: 'orders_min',
+          ordersMax: 'orders_max',
         };
         return [urlKeyMap[k] ?? k, v];
       })

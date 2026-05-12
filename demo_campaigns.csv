@@ -1,0 +1,4 @@
+campaign_name,platform,campaign_type,objective,start_date,end_date,daily_budget,total_budget,target_audience,status
+DEMO_Yaz_Kampanyasi,Meta,retargeting,conversions,2025-06-01,2025-08-31,800.00,72000.00,18-35 spor meraklısı,active
+DEMO_Kış_Koleksiyon,Google,search,traffic,2025-11-01,2026-01-31,450.00,40500.00,genel kitle,active
+DEMO_Fitness_Sezonu,Meta,prospecting,awareness,2025-03-01,2025-05-31,350.00,31500.00,25-45 fitness,active

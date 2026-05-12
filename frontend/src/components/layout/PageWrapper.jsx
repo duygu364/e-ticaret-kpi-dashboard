@@ -1,18 +1,30 @@
+import NotificationDropdown from './NotificationDropdown';
+
 export default function PageWrapper({ title, subtitle, children, actions }) {
   return (
-    <div style={{ padding: '28px 32px', minHeight: '100vh', background: 'var(--color-bg-page)' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28 }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 4 }}>
-            {title}
-          </h1>
-          {subtitle && (
-            <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{subtitle}</p>
-          )}
-        </div>
-        {actions && <div style={{ display: 'flex', gap: 10 }}>{actions}</div>}
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg-page)', display: 'flex', flexDirection: 'column' }}>
+
+      {/* Topbar */}
+      <header className="page-topbar">
+        <span className="page-topbar-title">
+          {title}
+          {subtitle && <span className="page-topbar-date">{subtitle}</span>}
+        </span>
+
+        <NotificationDropdown />
+
+        {actions && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {actions}
+          </div>
+        )}
+      </header>
+
+      {/* Page content */}
+      <div className="page-padding" style={{ flex: 1 }}>
+        {children}
       </div>
-      {children}
+
     </div>
   );
 }

@@ -25,12 +25,18 @@ async function compute(conn, refreshLogId) {
       COALESCE(SUM(oi.total_qty), 0)                               AS total_items_sold,
       SUM(o.refund_amount)   / NULLIF(SUM(o.order_revenue), 0)    AS refund_rate,
       SUM(o.discount_amount) / NULLIF(SUM(o.order_revenue), 0)    AS discount_rate,
-      SUM(CASE WHEN DATE(c.first_order_date) = DATE(o.order_date)
-            THEN o.net_revenue ELSE 0 END)                         AS new_customer_revenue,
-      -- "Geri dönen" = yeni müşteri OLMAYAN her şey (first_order_date < veya > veya NULL)
-      -- Bu yaklaşım new + returning = net_revenue garantisi verir
-      SUM(CASE WHEN DATE(c.first_order_date) != DATE(o.order_date) OR c.first_order_date IS NULL
-            THEN o.net_revenue ELSE 0 END)                         AS returning_customer_revenue,
+      SUM(CASE WHEN DATE(o.order_date) = (
+              SELECT MIN(DATE(o2.order_date))
+              FROM orders o2
+              WHERE o2.customer_id = o.customer_id
+                AND o2.order_status IN ('completed', 'shipped')
+            ) THEN o.net_revenue ELSE 0 END)                       AS new_customer_revenue,
+      SUM(CASE WHEN DATE(o.order_date) != (
+              SELECT MIN(DATE(o2.order_date))
+              FROM orders o2
+              WHERE o2.customer_id = o.customer_id
+                AND o2.order_status IN ('completed', 'shipped')
+            ) THEN o.net_revenue ELSE 0 END)                       AS returning_customer_revenue,
       COUNT(CASE WHEN c.total_orders > 1 THEN 1 END)
         / NULLIF(COUNT(o.customer_id), 0)                          AS repeat_purchase_rate
     FROM orders o

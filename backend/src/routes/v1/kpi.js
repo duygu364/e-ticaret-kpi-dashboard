@@ -71,9 +71,35 @@ router.post('/run', requireRole('admin', 'marketing'), ctrl.runKpi);
  *           type: string
  *           format: date
  *         description: Bitiş tarihi (YYYY-MM-DD)
+ *       - in: query
+ *         name: channel
+ *         schema:
+ *           type: string
+ *         description: >
+ *           Kanal filtresi. **Yalnızca `traffic` bölümünü etkiler** (kpi_daily_traffic.channel_group).
+ *           `ads` ve `sales` bölümleri kanal bazlı aggregation içermediğinden bu filtreden etkilenmez;
+ *           yalnızca tarih filtresi uygulanır. Kanal bazlı reklam ve satış analizi için
+ *           `/api/v1/dashboard/channel-performance` endpoint'ini kullanın.
+ *       - in: query
+ *         name: campaign
+ *         schema:
+ *           type: string
+ *         description: Kampanya filtresi — yalnızca `ads` bölümünü etkiler (kpi_daily_ads.campaign_name)
+ *       - in: query
+ *         name: device
+ *         schema:
+ *           type: string
+ *         description: Cihaz filtresi — yalnızca `traffic` bölümünü etkiler
+ *       - in: query
+ *         name: city
+ *         schema:
+ *           type: string
+ *         description: Şehir filtresi — yalnızca `traffic` bölümünü etkiler
  *     responses:
  *       200:
- *         description: Özet KPI metrikleri
+ *         description: >
+ *           Özet KPI metrikleri. `meta.channel_scope` alanı `"traffic_only"` ise
+ *           channel parametresi yalnızca traffic bölümünü filtrelemiştir.
  *       401:
  *         description: Token gerekli
  */

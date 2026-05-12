@@ -1,16 +1,19 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 function SortIcon({ dir }) {
   if (!dir) return <span style={{ color: 'var(--color-border)', marginLeft: 4 }}>↕</span>;
-  return <span style={{ color: 'var(--color-brand)', marginLeft: 4 }}>{dir === 'asc' ? '↑' : '↓'}</span>;
+  return <span style={{ color: '#2E90FA', marginLeft: 4 }}>{dir === 'asc' ? '↑' : '↓'}</span>;
 }
 
 // columns: [{ key, label, render?, sortable?, align? }]
 // rows: array of objects
-export default function DataTable({ columns = [], rows = [], loading, emptyText = 'Veri bulunamadı', pageSize = 15 }) {
-  const [sortKey, setSortKey] = useState(null);
-  const [sortDir, setSortDir] = useState('asc');
+export default function DataTable({ columns = [], rows = [], loading, emptyText = 'Veri bulunamadı', pageSize = 15, onRowClick, activeRowKey, activeRowValue, defaultSortKey = null, defaultSortDir = 'desc' }) {
+  const [sortKey, setSortKey] = useState(defaultSortKey);
+  const [sortDir, setSortDir] = useState(defaultSortDir);
   const [page, setPage] = useState(0);
+
+  // rows değişince (örn. arama filtresi) sayfayı sıfırla
+  useEffect(() => { setPage(0); }, [rows]);
 
   const handleSort = (key) => {
     if (sortKey === key) {
@@ -95,15 +98,26 @@ export default function DataTable({ columns = [], rows = [], loading, emptyText 
             </tr>
           </thead>
           <tbody>
-            {paged.map((row, i) => (
-              <tr key={i} style={{ background: i % 2 === 0 ? 'transparent' : 'var(--color-bg-page)' }}>
-                {columns.map(col => (
-                  <td key={col.key} style={{ ...td, textAlign: col.align ?? 'left' }}>
-                    {col.render ? col.render(row[col.key], row) : (row[col.key] ?? '—')}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {paged.map((row, i) => {
+              const isActive = activeRowKey && activeRowValue !== undefined && row[activeRowKey] === activeRowValue;
+              return (
+                <tr
+                  key={i}
+                  onClick={() => onRowClick && onRowClick(row)}
+                  style={{
+                    background: isActive ? 'var(--color-brand-light)' : i % 2 === 0 ? 'transparent' : 'var(--color-bg-page)',
+                    cursor: onRowClick ? 'pointer' : 'default',
+                    outline: isActive ? '2px solid var(--color-brand-border)' : 'none',
+                  }}
+                >
+                  {columns.map(col => (
+                    <td key={col.key} style={{ ...td, textAlign: col.align ?? 'left', fontWeight: isActive ? 600 : 400 }}>
+                      {col.render ? col.render(row[col.key], row) : (row[col.key] ?? '—')}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -1,8 +1,8 @@
 'use strict';
 
 const router = require('express').Router();
-const { verifyToken } = require('../../middleware/auth');
-const { login, logout, me } = require('../../controllers/authController');
+const { verifyToken, requireRole } = require('../../middleware/auth');
+const { login, logout, me, invite, forgotPassword, setupPassword, updateMe, changePassword, getMyPermissions } = require('../../controllers/authController');
 
 /**
  * @swagger
@@ -66,5 +66,13 @@ router.post('/logout', logout);
  *         description: Token gerekli
  */
 router.get('/me', verifyToken, me);
+
+router.put('/me', verifyToken, updateMe);
+router.put('/change-password', verifyToken, changePassword);
+router.get('/me/permissions', verifyToken, getMyPermissions);
+router.post('/invite', verifyToken, requireRole('admin'), invite);
+router.post('/forgot-password', forgotPassword);
+router.post('/setup-password', setupPassword);
+router.post('/reset-password', setupPassword); // Alias
 
 module.exports = router;

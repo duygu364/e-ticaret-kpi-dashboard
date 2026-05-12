@@ -23,6 +23,8 @@ async function compute(conn, refreshLogId) {
     SELECT
       date,
       session_default_channel_group                              AS channel_group,
+      device_category,
+      city,
       SUM(sessions)                                              AS sessions,
       SUM(total_users)                                           AS total_users,
       SUM(new_users)                                             AS new_users,
@@ -35,27 +37,31 @@ async function compute(conn, refreshLogId) {
       SUM(purchase_revenue)                                      AS purchase_revenue,
       SUM(transactions)                                          AS transactions
     FROM ga4_traffic
-    GROUP BY date, session_default_channel_group
-    ORDER BY date, channel_group
+    GROUP BY date, session_default_channel_group, device_category, city
+    ORDER BY date, channel_group, device_category, city
   `);
 
   if (rows.length === 0) return 0;
 
-  // Önceki güne ait session sayısı — boşluklu günler için güvenli yaklaşım
+  // Önceki güne ait session sayısı — channel+device+city bazlı
   const sessionMap = {};
   for (const r of rows) {
-    if (!sessionMap[r.channel_group]) sessionMap[r.channel_group] = {};
-    sessionMap[r.channel_group][toDateStr(r.date)] = r.sessions;
+    const key = `${r.channel_group}||${r.device_category}||${r.city}`;
+    if (!sessionMap[key]) sessionMap[key] = {};
+    sessionMap[key][toDateStr(r.date)] = r.sessions;
   }
 
   const values = rows.map(r => {
-    const prev = sessionMap[r.channel_group]?.[prevDate(r.date)];
+    const key = `${r.channel_group}||${r.device_category}||${r.city}`;
+    const prev = sessionMap[key]?.[prevDate(r.date)];
     const totalUsers = Number(r.total_users) || 0;
     const purchaseRevenue = Number(r.purchase_revenue) || 0;
 
     return [
       r.date,
       r.channel_group,
+      r.device_category,
+      r.city,
       refreshLogId,
       r.sessions,
       totalUsers,
@@ -77,7 +83,7 @@ async function compute(conn, refreshLogId) {
 
   await conn.query(
     `INSERT INTO kpi_daily_traffic
-      (date, channel_group, refresh_log_id,
+      (date, channel_group, device_category, city, refresh_log_id,
        sessions, total_users, new_users,
        bounce_rate, avg_session_duration, pages_per_session,
        engaged_sessions, engagement_rate,
