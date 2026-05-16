@@ -52,10 +52,20 @@ cp .env.example .env
 npm install
 ```
 
-### 4. Seed verisini yükle
+### 4. Admin kullanıcısı oluştur
 
 ```bash
-node database/scripts/seedDatabase.js
+cd backend
+node src/scripts/createAdminUser.js
+```
+
+Varsayılan değerler: `admin@sporthink.com` / `admin123`
+Özelleştirmek için `.env`'e ekle:
+
+```env
+ADMIN_EMAIL=seninadmin@example.com
+ADMIN_PASSWORD=guclu_sifre
+ADMIN_NAME=Admin
 ```
 
 ### 5. Demo verisini import et
