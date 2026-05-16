@@ -35,4 +35,15 @@ database/fixtures/raw/*.csv
 database/docker/
 
 # Claude sistem dosyaları
-.claude/scheduled_tasks.lock
+.claude/
+
+# İç belgeler (geliştirme notları, AI talimatları)
+CLAUDE.md
+DESIGN_BRIEF.md
+production-fixes.md
+process.md
+process_pages.md
+roadmap.md
+roadmap_pages.md
+docs/
+v2/
