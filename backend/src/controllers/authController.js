@@ -123,11 +123,17 @@ async function me(req, res, next) {
 /**
  * POST /api/v1/auth/invite (Admin Only)
  */
+const VALID_ROLES = ['admin', 'marketing', 'ecommerce', 'manager', 'viewer'];
+
 async function invite(req, res, next) {
   try {
     const { email, fullName, role } = req.body;
     if (!email || !fullName || !role) {
       return res.status(400).json(error('VALIDATION_ERROR', 'Tüm alanları doldurun'));
+    }
+
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json(error('VALIDATION_ERROR', `Geçersiz rol. İzin verilen roller: ${VALID_ROLES.join(', ')}`));
     }
 
     // Domain kısıtlaması — ALLOWED_DOMAINS boşsa herkese açık
@@ -291,8 +297,8 @@ async function forgotPassword(req, res, next) {
 async function setupPassword(req, res, next) {
   try {
     const { token, password } = req.body;
-    if (!token || !password || password.length < 6) {
-      return res.status(400).json(error('VALIDATION_ERROR', 'Geçersiz token veya şifre (en az 6 karakter)'));
+    if (!token || !password || password.length < 8) {
+      return res.status(400).json(error('VALIDATION_ERROR', 'Geçersiz token veya şifre (en az 8 karakter)'));
     }
 
     const tokenRow = await userModel.findToken(token);
@@ -344,8 +350,8 @@ async function updateMe(req, res, next) {
       updateData.fullName = fullName.trim();
     }
 
-    if (phone    !== undefined) updateData.phone    = phone.trim()    || null;
-    if (jobTitle !== undefined) updateData.jobTitle = jobTitle.trim() || null;
+    if (phone    !== undefined) updateData.phone    = phone    ? phone.trim()    : null;
+    if (jobTitle !== undefined) updateData.jobTitle = jobTitle ? jobTitle.trim() : null;
 
     if (!Object.keys(updateData).length) {
       return res.status(400).json(error('VALIDATION_ERROR', 'Güncellenecek alan bulunamadı'));
@@ -367,8 +373,8 @@ async function updateMe(req, res, next) {
 async function changePassword(req, res, next) {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 6) {
-      return res.status(400).json(error('VALIDATION_ERROR', 'Mevcut şifre ve en az 6 karakterli yeni şifre gerekli'));
+    if (!currentPassword || !newPassword || newPassword.length < 8) {
+      return res.status(400).json(error('VALIDATION_ERROR', 'Mevcut şifre ve en az 8 karakterli yeni şifre gerekli'));
     }
     const user = await userModel.findByEmail(req.user.email);
     if (!user) return res.status(404).json(error('NOT_FOUND', 'Kullanıcı bulunamadı'));

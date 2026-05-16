@@ -19,14 +19,14 @@ function displayDate(str) {
 function buildPeriods(minDate, maxDate) {
   if (!minDate || !maxDate) return [];
   const max   = new Date(maxDate);
-  const year  = max.getFullYear();
-  const month = max.getMonth();
+  const year  = max.getUTCFullYear();
+  const month = max.getUTCMonth();
 
-  const prevMonthEnd   = fmt(new Date(year, month, 0));
-  const prevMonthStart = fmt(new Date(year, month - 1, 1));
-  const qStart         = fmt(new Date(year, Math.floor(month / 3) * 3, 1));
-  const prevQStart     = fmt(new Date(year, Math.floor(month / 3) * 3 - 3, 1));
-  const prevQEnd       = fmt(new Date(year, Math.floor(month / 3) * 3, 0));
+  const prevMonthEnd   = fmt(new Date(Date.UTC(year, month, 0)));
+  const prevMonthStart = fmt(new Date(Date.UTC(year, month - 1, 1)));
+  const qStart         = fmt(new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1)));
+  const prevQStart     = fmt(new Date(Date.UTC(year, Math.floor(month / 3) * 3 - 3, 1)));
+  const prevQEnd       = fmt(new Date(Date.UTC(year, Math.floor(month / 3) * 3, 0)));
 
   const clamp = (from) => from < minDate ? minDate : from;
 
@@ -34,12 +34,13 @@ function buildPeriods(minDate, maxDate) {
     { key: '7d',  label: 'Son 7 Gün',   from: clamp(addDays(maxDate, -6)),  to: maxDate },
     { key: '30d', label: 'Son 30 Gün',  from: clamp(addDays(maxDate, -29)), to: maxDate },
     { key: '90d', label: 'Son 90 Gün',  from: clamp(addDays(maxDate, -89)), to: maxDate },
-    { key: 'cm',  label: 'Bu Ay',       from: clamp(fmt(new Date(year, month, 1))), to: maxDate },
+    { key: 'cm',  label: 'Bu Ay',       from: clamp(fmt(new Date(Date.UTC(year, month, 1)))), to: maxDate },
     { key: 'pm',  label: 'Geçen Ay',    from: clamp(prevMonthStart), to: prevMonthEnd },
     { key: 'cq',  label: 'Bu Çeyrek',   from: clamp(qStart),         to: maxDate },
     { key: 'pq',  label: 'Geçen Çeyrek',from: clamp(prevQStart),     to: prevQEnd },
     { key: 'all', label: 'Tüm Dönem',   from: minDate,               to: maxDate },
-  ].filter(p => p.from <= p.to);
+  ].filter(p => p.from <= p.to)
+   .filter((p, i, arr) => arr.findIndex(q => q.from === p.from && q.to === p.to) === i);
 }
 
 const CalendarIcon = () => (
@@ -75,19 +76,32 @@ export default function PeriodPicker() {
   const [localTo,    setLocalTo]    = useState('');
   const ref = useRef(null);
 
-  /* DB tarih aralığını bir kez çek; henüz set edilmemişse varsayılan olarak ata */
+  /* DB tarih aralığını bir kez çek — sadece aralığı state'e yaz */
   useEffect(() => {
     getDateRange()
       .then(res => {
-        const min = res.data.data.date_from.split('T')[0];
-        const max = res.data.data.date_to.split('T')[0];
+        const dfRaw = res.data.data.date_from;
+        const dtRaw = res.data.data.date_to;
+        if (!dfRaw || !dtRaw) return;
+        const min = dfRaw.toString().split('T')[0];
+        const max = dtRaw.toString().split('T')[0];
         setDbRange({ min, max });
-        if (!filters.dateFrom || !filters.dateTo) {
-          setFilters({ dateFrom: min, dateTo: max });
-        }
       })
       .catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* dbRange yüklenince filtreyi kontrol et — stale closure yok, current filters okunur */
+  useEffect(() => {
+    const { min, max } = dbRange;
+    if (!min || !max) return;
+    if (!filters.dateFrom || !filters.dateTo) {
+      setFilters({ dateFrom: min, dateTo: max });
+    } else if (filters.dateTo > max || filters.dateFrom < min) {
+      // Seçili dönem veri aralığı dışında — son 30 güne sıfırla
+      const from30 = addDays(max, -29);
+      setFilters({ dateFrom: from30 < min ? min : from30, dateTo: max });
+    }
+  }, [dbRange.min, dbRange.max]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Özel aralık açılınca mevcut filtre değerlerini local state'e yükle */
   useEffect(() => {

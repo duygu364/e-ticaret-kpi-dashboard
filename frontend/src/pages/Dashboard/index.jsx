@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import PageWrapper from '../../components/layout/PageWrapper';
 import FilterPanel from '../../components/filters/FilterPanel';
 import KpiCard from '../../components/kpi/KpiCard';
@@ -384,7 +384,7 @@ export default function Dashboard() {
   const [trend,         setTrend]         = useState([]);
   const [channels,      setChannels]      = useState([]);
   const [campaigns,     setCampaigns]     = useState([]);
-  const [trendPeriod,   setTrendPeriod]   = useState('6M');
+  const [trendPeriod,   setTrendPeriod]   = useState(null); // null = seçili dönem, '3M'/'6M'/'1Y' = tarihsel bağlam
 
   const [loadingKpi,     setLoadingKpi]     = useState(true);
   const [loadingTrend,   setLoadingTrend]   = useState(true);
@@ -400,18 +400,37 @@ export default function Dashboard() {
   });
   const [showWidgetPanel, setShowWidgetPanel] = useState(false);
 
+  /* Trend parametreleri:
+     - trendPeriod null  → kullanıcının seçtiği tarih aralığını aynen kullan
+     - trendPeriod 3M/6M/1Y → date_to'dan geriye o kadar git (tarihsel bağlam) */
+  const trendApiParams = useMemo(() => {
+    if (!apiParams.date_to) return {};
+    if (trendPeriod === null) {
+      return { ...apiParams };
+    }
+    const months = PERIOD_MONTHS[trendPeriod];
+    const end = new Date(apiParams.date_to);
+    const start = new Date(end);
+    start.setMonth(start.getMonth() - months);
+    start.setDate(1);
+    const p = { date_from: start.toISOString().split('T')[0], date_to: apiParams.date_to };
+    if (apiParams.channel)  p.channel  = apiParams.channel;
+    if (apiParams.campaign) p.campaign = apiParams.campaign;
+    if (apiParams.device)   p.device   = apiParams.device;
+    if (apiParams.city)     p.city     = apiParams.city;
+    return p;
+  }, [trendPeriod, apiParams.date_from, apiParams.date_to, apiParams.channel, apiParams.campaign, apiParams.device, apiParams.city]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fetchAll = useCallback(async () => {
     setLoadingKpi(true);
-    setLoadingTrend(true);
     setLoadingChannel(true);
     setLoadingCampaign(true);
 
     const prevParams = getPrevPeriodParams(apiParams.date_from, apiParams.date_to);
 
-    const [kpiRes, kpiPrevRes, trendRes, channelRes, campaignRes] = await Promise.allSettled([
+    const [kpiRes, kpiPrevRes, channelRes, campaignRes] = await Promise.allSettled([
       getKpiSummary(apiParams),
       prevParams ? getKpiSummary(prevParams) : Promise.resolve(null),
-      getDashboardTrend(apiParams),
       getChannelPerformance(apiParams),
       getCampaignPerformance(apiParams),
     ]);
@@ -421,9 +440,6 @@ export default function Dashboard() {
     else                                                        setKpiPrev(null);
     setLoadingKpi(false);
 
-    if (trendRes.status === 'fulfilled')    setTrend(trendRes.value.data.data.rows ?? []);
-    setLoadingTrend(false);
-
     if (channelRes.status === 'fulfilled')  setChannels(channelRes.value.data.data.rows ?? []);
     setLoadingChannel(false);
 
@@ -431,7 +447,24 @@ export default function Dashboard() {
     setLoadingCampaign(false);
   }, [apiParams]);
 
+  const fetchTrend = useCallback(async () => {
+    if (!trendApiParams.date_to) return;
+    setLoadingTrend(true);
+    try {
+      const res = await getDashboardTrend(trendApiParams);
+      setTrend(res.data.data.rows ?? []);
+    } catch {
+      setTrend([]);
+    } finally {
+      setLoadingTrend(false);
+    }
+  }, [trendApiParams]);
+
   useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { fetchTrend(); }, [fetchTrend]);
+
+  /* Tarih aralığı değişince trend sekmesini "Seçili"ye sıfırla */
+  useEffect(() => { setTrendPeriod(null); }, [apiParams.date_from, apiParams.date_to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleWidget = (key) => {
     setHiddenWidgets(prev => {
@@ -447,32 +480,61 @@ export default function Dashboard() {
     localStorage.removeItem('dashboard_hidden_widgets');
   };
 
-  /* ── Trend verisini aylık grupla ── */
-  const trendByMonth = {};
-  trend.forEach(r => {
-    const d     = (r.date ?? '').toString().split('T')[0];
-    const month = d.slice(0, 7);
-    if (!trendByMonth[month]) trendByMonth[month] = { date: month, sessions: 0, net_revenue: 0, spend: 0, total_orders: 0 };
-    trendByMonth[month].sessions    += Number(r.sessions)     || 0;
-    trendByMonth[month].net_revenue += Number(r.net_revenue)  || 0;
-    trendByMonth[month].spend       += Number(r.spend)        || 0;
-    trendByMonth[month].total_orders+= Number(r.total_orders) || 0;
-  });
-  const trendAgg = Object.values(trendByMonth).sort((a, b) => a.date.localeCompare(b.date));
+  /* ── Trend verisini aylık ve günlük grupla ── */
+  const { trendByMonth, trendByDay, trendAgg } = useMemo(() => {
+    const byMonth = {};
+    const byDay   = {};
+    trend.forEach(r => {
+      const d     = (r.date ?? '').toString().split('T')[0];
+      const month = d.slice(0, 7);
+      if (!byMonth[month]) byMonth[month] = { date: month, sessions: 0, net_revenue: 0, spend: 0, total_orders: 0 };
+      byMonth[month].sessions    += Number(r.sessions)     || 0;
+      byMonth[month].net_revenue += Number(r.net_revenue)  || 0;
+      byMonth[month].spend       += Number(r.spend)        || 0;
+      byMonth[month].total_orders+= Number(r.total_orders) || 0;
+      if (!byDay[d]) byDay[d] = { date: d, sessions: 0, net_revenue: 0, spend: 0, total_orders: 0 };
+      byDay[d].sessions    += Number(r.sessions)     || 0;
+      byDay[d].net_revenue += Number(r.net_revenue)  || 0;
+      byDay[d].spend       += Number(r.spend)        || 0;
+      byDay[d].total_orders+= Number(r.total_orders) || 0;
+    });
+    return {
+      trendByMonth: byMonth,
+      trendByDay:   byDay,
+      trendAgg:     Object.values(byMonth).sort((a, b) => a.date.localeCompare(b.date)),
+    };
+  }, [trend]);
 
   /* ── Dönem filtresini uygula ── */
-  const months        = PERIOD_MONTHS[trendPeriod] ?? 6;
-  const trendFiltered = trendAgg.slice(-months);
-  const trendLabels   = trendFiltered.map(r => formatMonth(r.date));
-  const trendRevenue  = trendFiltered.map(r => r.net_revenue);
-
-
-  /* ── Dönem toplam ve Y ekseni formatter ── */
-  const periodTotal    = trendRevenue.reduce((s, v) => s + v, 0);
-  const periodLabel    = trendPeriod === '3M' ? '3 aylık' : trendPeriod === '6M' ? '6 aylık' : 'Yıllık';
-  const trendFooter    = periodTotal > 0
-    ? `${periodLabel} toplam: ${formatCurrency(periodTotal)}`
-    : undefined;
+  const { trendFiltered, trendLabels, trendRevenue, trendSpend, trendOrders, useDaily, periodTotal, periodLabel, trendFooter } = useMemo(() => {
+    const months = trendPeriod ? PERIOD_MONTHS[trendPeriod] : null;
+    const aggMonthly = months ? trendAgg.slice(-months) : trendAgg;
+    const daily = !trendPeriod && aggMonthly.length <= 1;
+    const filtered = daily
+      ? Object.values(trendByDay).sort((a, b) => a.date.localeCompare(b.date))
+      : aggMonthly;
+    const labels = filtered.map(r => {
+      if (daily) {
+        const [, m, d] = r.date.split('-');
+        return `${parseInt(d)} ${MONTHS_TR[parseInt(m) - 1]}`;
+      }
+      return formatMonth(r.date);
+    });
+    const revenue = filtered.map(r => r.net_revenue);
+    const total   = revenue.reduce((s, v) => s + v, 0);
+    const pLabel  = trendPeriod === '3M' ? '3 aylık' : trendPeriod === '6M' ? '6 aylık' : trendPeriod === '1Y' ? 'Yıllık' : daily ? 'Günlük' : 'Dönem';
+    return {
+      trendFiltered: filtered,
+      trendLabels:   labels,
+      trendRevenue:  revenue,
+      trendSpend:    filtered.map(r => r.spend),
+      trendOrders:   filtered.map(r => r.total_orders),
+      useDaily:      daily,
+      periodTotal:   total,
+      periodLabel:   pLabel,
+      trendFooter:   total > 0 ? `${pLabel} toplam: ${formatCurrency(total)}` : undefined,
+    };
+  }, [trendAgg, trendByDay, trendPeriod]);
 
   function yTickCurrency(v) {
     if (v >= 1_000_000) return `₺${(v / 1_000_000).toFixed(1)}M`;
@@ -480,34 +542,40 @@ export default function Dashboard() {
     return `₺${v}`;
   }
 
-  /* ── Trend verileri ── */
-  const trendSpend    = trendFiltered.map(r => r.spend);
-  const trendOrders   = trendFiltered.map(r => r.total_orders);
+  /* ── KPI hesapları ── */
+  const { t, p, trends, aov, aovPrev, cvr, cvrPrev } = useMemo(() => {
+    const cur  = kpi     ?? {};
+    const prev = kpiPrev ?? {};
 
-/* ── KPI hesapları ── */
-  const t = kpi ?? {};
-  const p = kpiPrev ?? {};
+    const totalRev  = cur.sales?.total_revenue;
+    const totalOrd  = cur.sales?.total_orders;
+    const totalSess = cur.traffic?.total_sessions;
 
-  const totalRevenue  = t.sales?.total_revenue;
-  const totalOrders   = t.sales?.total_orders;
-  const totalSessions = t.traffic?.total_sessions;
+    const aov     = totalRev && totalOrd  ? totalRev / totalOrd : null;
+    const aovPrev = prev.sales?.total_revenue && prev.sales?.total_orders
+                    ? prev.sales.total_revenue / prev.sales.total_orders : null;
+    const cvr     = totalOrd && totalSess ? (totalOrd / totalSess) * 100 : null;
+    const cvrPrev = prev.sales?.total_orders && prev.traffic?.total_sessions
+                    ? (prev.sales.total_orders / prev.traffic.total_sessions) * 100 : null;
 
-  const aov     = totalRevenue && totalOrders   ? totalRevenue / totalOrders   : null;
-  const aovPrev = p.sales?.total_revenue && p.sales?.total_orders
-                  ? p.sales.total_revenue / p.sales.total_orders : null;
-  const cvr     = totalOrders && totalSessions  ? (totalOrders / totalSessions) * 100 : null;
-  const cvrPrev = p.sales?.total_orders && p.traffic?.total_sessions
-                  ? (p.sales.total_orders / p.traffic.total_sessions) * 100 : null;
-
-  const trends = {
-    revenue:  calcTrend(t.sales?.total_revenue,   p.sales?.total_revenue),
-    orders:   calcTrend(t.sales?.total_orders,    p.sales?.total_orders),
-    aov:      calcTrend(aov,                      aovPrev),
-    cvr:      calcTrend(cvr,                      cvrPrev),
-    roas:     calcTrend(t.ads?.overall_roas,      p.ads?.overall_roas),
-    sessions: calcTrend(t.traffic?.total_sessions, p.traffic?.total_sessions),
-    spend:    calcTrend(t.ads?.total_spend,       p.ads?.total_spend),
-  };
+    return {
+      t: cur,
+      p: prev,
+      aov,
+      aovPrev,
+      cvr,
+      cvrPrev,
+      trends: {
+        revenue:  calcTrend(cur.sales?.total_revenue,    prev.sales?.total_revenue),
+        orders:   calcTrend(cur.sales?.total_orders,     prev.sales?.total_orders),
+        aov:      calcTrend(aov,                         aovPrev),
+        cvr:      calcTrend(cvr,                         cvrPrev),
+        roas:     calcTrend(cur.ads?.overall_roas,       prev.ads?.overall_roas),
+        sessions: calcTrend(cur.traffic?.total_sessions, prev.traffic?.total_sessions),
+        spend:    calcTrend(cur.ads?.total_spend,        prev.ads?.total_spend),
+      },
+    };
+  }, [kpi, kpiPrev]);
 
   /* ── Kanal bazlı ROAS ── */
   const byGroup    = byGroupKey(channels);
@@ -521,6 +589,12 @@ export default function Dashboard() {
   /* ── Period tabs (LineChart actions) ── */
   const periodTabs = (
     <div className="period-tabs">
+      <button
+        className={`ptab${trendPeriod === null ? ' active' : ''}`}
+        onClick={() => setTrendPeriod(null)}
+      >
+        Seçili
+      </button>
       {Object.keys(PERIOD_MONTHS).map(p => (
         <button
           key={p}
@@ -704,7 +778,7 @@ export default function Dashboard() {
             <KpiCard
               color="var(--color-data-revenue)"
               label="Toplam Ciro"
-              value={formatCurrencyCompact(channelKpi ? channelKpi.revenue : totalRevenue)}
+              value={formatCurrencyCompact(channelKpi ? channelKpi.revenue : t.sales?.total_revenue)}
               trend={channelKpi ? null : trends.revenue}
               prevValue={p.sales?.total_revenue != null ? formatCurrency(p.sales.total_revenue) : null}
               prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}
@@ -713,7 +787,7 @@ export default function Dashboard() {
             <KpiCard
               color="var(--color-data-traffic)"
               label="Sipariş Sayısı"
-              value={formatNumber(channelKpi ? channelKpi.orders : totalOrders)}
+              value={formatNumber(channelKpi ? channelKpi.orders : t.sales?.total_orders)}
               trend={channelKpi ? null : trends.orders}
               prevValue={p.sales?.total_orders != null ? formatNumber(p.sales.total_orders) : null}
               prevLabel={getPrevLabel(apiParams.date_from, apiParams.date_to)}

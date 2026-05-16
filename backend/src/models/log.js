@@ -15,8 +15,8 @@ async function getAuditLogs(page, limit, userId, action) {
   const [rows] = await pool.execute(
     `SELECT al.*, u.email AS user_email FROM audit_logs al
      LEFT JOIN users u ON al.user_id = u.id
-     ${where} ORDER BY al.created_at DESC LIMIT ${parsedLimit} OFFSET ${offset}`,
-    params
+     ${where} ORDER BY al.created_at DESC LIMIT ? OFFSET ?`,
+    [...params, parsedLimit, offset]
   );
   const [[{ total }]] = await pool.execute(
     `SELECT COUNT(*) AS total FROM audit_logs al ${where}`,
@@ -37,8 +37,8 @@ async function getApiLogs(page, limit, endpoint, statusCode) {
   const offset = (Number(page) - 1) * parsedLimit;
 
   const [rows] = await pool.execute(
-    `SELECT * FROM api_logs ${where} ORDER BY created_at DESC LIMIT ${parsedLimit} OFFSET ${offset}`,
-    params
+    `SELECT * FROM api_logs ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    [...params, parsedLimit, offset]
   );
   const [[{ total }]] = await pool.execute(
     `SELECT COUNT(*) AS total FROM api_logs ${where}`,

@@ -68,13 +68,19 @@ export default function Channels() {
 
   const pageParams = useMemo(() => {
     const p = {};
-    if (filters.dateFrom) p.date_from = filters.dateFrom;
-    if (filters.dateTo)   p.date_to   = filters.dateTo;
+    if (filters.dateFrom)   p.date_from   = filters.dateFrom;
+    if (filters.dateTo)     p.date_to     = filters.dateTo;
+    if (filters.revenueMin) p.revenue_min = filters.revenueMin;
+    if (filters.revenueMax) p.revenue_max = filters.revenueMax;
+    if (filters.roasMin)    p.roas_min    = filters.roasMin;
+    if (filters.roasMax)    p.roas_max    = filters.roasMax;
+    if (filters.ordersMin)  p.orders_min  = filters.ordersMin;
+    if (filters.ordersMax)  p.orders_max  = filters.ordersMax;
     return p;
-  }, [filters.dateFrom, filters.dateTo]);
+  }, [filters.dateFrom, filters.dateTo, filters.revenueMin, filters.revenueMax, filters.roasMin, filters.roasMax, filters.ordersMin, filters.ordersMax]);
 
   const prevPageParams = useMemo(() => {
-    const { dateFrom, dateTo } = filters;
+    const { dateFrom, dateTo, revenueMin, revenueMax, roasMin, roasMax, ordersMin, ordersMax } = filters;
     if (!dateFrom || !dateTo) return null;
     const from = new Date(dateFrom);
     const to   = new Date(dateTo);
@@ -83,11 +89,18 @@ export default function Channels() {
     prevTo.setDate(prevTo.getDate() - 1);
     const prevFrom = new Date(prevTo);
     prevFrom.setDate(prevFrom.getDate() - days);
-    return {
+    const p = {
       date_from: prevFrom.toISOString().split('T')[0],
       date_to:   prevTo.toISOString().split('T')[0],
     };
-  }, [filters]);
+    if (revenueMin) p.revenue_min = revenueMin;
+    if (revenueMax) p.revenue_max = revenueMax;
+    if (roasMin)    p.roas_min    = roasMin;
+    if (roasMax)    p.roas_max    = roasMax;
+    if (ordersMin)  p.orders_min  = ordersMin;
+    if (ordersMax)  p.orders_max  = ordersMax;
+    return p;
+  }, [filters.dateFrom, filters.dateTo, filters.revenueMin, filters.revenueMax, filters.roasMin, filters.roasMax, filters.ordersMin, filters.ordersMax]);
 
   const selectedChannel = filters.channel;
 

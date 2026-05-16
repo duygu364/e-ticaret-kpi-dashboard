@@ -130,7 +130,7 @@ const inputStyle = {
 
 // ---- Ana bileşen ----
 export default function GeneralSettings() {
-  const { user, login: refreshAuth } = useAuth();
+  const { user, updateUser } = useAuth();
 
   const [meData, setMeData] = useState(null);
 
@@ -222,8 +222,7 @@ export default function GeneralSettings() {
         };
         setForm(next);
         originalRef.current = next;
-        const token = localStorage.getItem('token');
-        refreshAuth(token, { ...user, fullName: updated.full_name, full_name: updated.full_name });
+        updateUser({ ...user, fullName: updated.full_name, full_name: updated.full_name });
       }
       showToast('Profil güncellendi');
     } catch (err) {
@@ -365,8 +364,21 @@ export default function GeneralSettings() {
               <input
                 style={inputStyle}
                 value={form.phone}
-                onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                placeholder="+90 555 000 0000"
+                onChange={e => {
+                  // Sadece rakam al, başındaki 0 varsa dahil et, max 11 hane
+                  let digits = e.target.value.replace(/\D/g, '');
+                  if (digits.length > 0 && digits[0] !== '0') digits = '0' + digits;
+                  digits = digits.slice(0, 11);
+                  // 0XXX XXX XX XX formatla
+                  const p1 = digits.slice(0, 4);
+                  const p2 = digits.slice(4, 7);
+                  const p3 = digits.slice(7, 9);
+                  const p4 = digits.slice(9, 11);
+                  const formatted = [p1, p2, p3, p4].filter(Boolean).join(' ');
+                  setForm(f => ({ ...f, phone: formatted }));
+                }}
+                placeholder="0___ ___ __ __"
+                maxLength={14}
                 type="tel"
               />
             </div>

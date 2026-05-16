@@ -1,5 +1,10 @@
-import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
+
+let _xlsx = null;
+async function getXlsx() {
+  if (!_xlsx) _xlsx = await import('xlsx');
+  return _xlsx;
+}
 
 // ── Sabitler ──────────────────────────────────────────────────────────────────
 
@@ -114,7 +119,7 @@ function colWidth(col, data) {
 // ── Sayfa inşa fonksiyonları ──────────────────────────────────────────────────
 
 // Detay tablosu — her sayfada aynı yapı
-function buildSheet(data, columns) {
+function buildSheet(XLSX, data, columns) {
   const header = columns.map(c => c.label);
 
   const rows = data.map(row =>
@@ -151,8 +156,7 @@ function buildSheet(data, columns) {
 }
 
 // Kapak sayfası — her Excel dosyasının ilk sheet'i
-// filters: camelCase (dateFrom/dateTo) veya snake_case (date_from/date_to) her ikisi de desteklenir
-function buildCoverSheet(reportName, filters = {}) {
+function buildCoverSheet(XLSX, reportName, filters = {}) {
   const filterParts = buildFilterParts(filters);
   const df = filters.dateFrom || filters.date_from;
   const dt = filters.dateTo   || filters.date_to;
@@ -171,10 +175,7 @@ function buildCoverSheet(reportName, filters = {}) {
 }
 
 // KPI özeti sayfası
-// kpiRows: [{ label, value, prevValue?, format? }]
-//   format: 'currency' | 'percent' | 'decimal' | 'integer' | 'text'
-//   Geriye dönük: eski { label, value } (string) formatı da çalışır (format yoksa)
-function buildKpiSheet(kpiRows) {
+function buildKpiSheet(XLSX, kpiRows) {
   const rows = kpiRows || [];
   const hasPrev = rows.some(r => r.prevValue != null);
 
@@ -225,34 +226,29 @@ function buildKpiSheet(kpiRows) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-// Tekli sheet export (basit kullanım — kapak eklenmez)
-export function exportToExcel(data, columns, fileName, sheetName = 'Sayfa1') {
+export async function exportToExcel(data, columns, fileName, sheetName = 'Sayfa1') {
   if (!data || data.length === 0) {
     alert('İndirilecek veri bulunamadı.');
     return;
   }
+  const XLSX = await getXlsx();
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, buildSheet(data, columns), sheetName);
+  XLSX.utils.book_append_sheet(wb, buildSheet(XLSX, data, columns), sheetName);
   const name = `${fileName}_${todayStr()}.xlsx`;
   const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   saveAs(new Blob([buf], { type: 'application/octet-stream' }), name);
 }
 
-// Analitik sayfa raporu — 3 sheet: Hakkında + KPI Özeti + Detay Tablosu
-// pageName:     slug ('kanallar', 'kampanyalar', …) — dosya adı + kapak için
-// kpiRows:      [{ label, value, prevValue?, format? }]
-// tableData:    veri dizisi
-// tableColumns: [{ key, label, format? }]
-// filters:      { dateFrom, dateTo, channel, platform, brand, category, … }
-export function exportPageReport(pageName, kpiRows, tableData, tableColumns, filters = {}) {
+export async function exportPageReport(pageName, kpiRows, tableData, tableColumns, filters = {}) {
   const reportLabel = PAGE_LABELS[pageName] ?? pageName;
+  const XLSX = await getXlsx();
   const wb = XLSX.utils.book_new();
 
-  XLSX.utils.book_append_sheet(wb, buildCoverSheet(reportLabel, filters), 'Hakkında');
-  XLSX.utils.book_append_sheet(wb, buildKpiSheet(kpiRows), 'KPI Özeti');
+  XLSX.utils.book_append_sheet(wb, buildCoverSheet(XLSX, reportLabel, filters), 'Hakkında');
+  XLSX.utils.book_append_sheet(wb, buildKpiSheet(XLSX, kpiRows), 'KPI Özeti');
 
   if (tableData && tableData.length > 0 && tableColumns && tableColumns.length > 0) {
-    XLSX.utils.book_append_sheet(wb, buildSheet(tableData, tableColumns), 'Detay Tablosu');
+    XLSX.utils.book_append_sheet(wb, buildSheet(XLSX, tableData, tableColumns), 'Detay Tablosu');
   }
 
   const dateTag = (filters.dateFrom && filters.dateTo)
@@ -263,10 +259,7 @@ export function exportPageReport(pageName, kpiRows, tableData, tableColumns, fil
   saveAs(new Blob([buf], { type: 'application/octet-stream' }), name);
 }
 
-// Çoklu sheet export (Dashboard tam rapor vb.)
-// sheets:  [{ data, columns, sheetName }]
-// options: { filters?, reportName? }
-export function exportFullReport(sheets, fileName, options = {}) {
+export async function exportFullReport(sheets, fileName, options = {}) {
   const { filters = {}, reportName, kpiRows } = (typeof options === 'object' && !Array.isArray(options))
     ? options
     : {};
@@ -275,17 +268,18 @@ export function exportFullReport(sheets, fileName, options = {}) {
     alert('İndirilecek veri bulunamadı.');
     return;
   }
+  const XLSX = await getXlsx();
   const wb = XLSX.utils.book_new();
 
   const label = reportName ?? PAGE_LABELS[fileName] ?? fileName;
-  XLSX.utils.book_append_sheet(wb, buildCoverSheet(label, filters), 'Hakkında');
+  XLSX.utils.book_append_sheet(wb, buildCoverSheet(XLSX, label, filters), 'Hakkında');
 
   if (kpiRows && kpiRows.length > 0) {
-    XLSX.utils.book_append_sheet(wb, buildKpiSheet(kpiRows), 'KPI Özeti');
+    XLSX.utils.book_append_sheet(wb, buildKpiSheet(XLSX, kpiRows), 'KPI Özeti');
   }
 
   valid.forEach(({ data, columns, sheetName }) => {
-    XLSX.utils.book_append_sheet(wb, buildSheet(data, columns), sheetName);
+    XLSX.utils.book_append_sheet(wb, buildSheet(XLSX, data, columns), sheetName);
   });
 
   const name = `${fileName}_${todayStr()}.xlsx`;

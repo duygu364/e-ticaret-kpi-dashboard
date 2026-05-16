@@ -63,8 +63,13 @@ export function AuthProvider({ children }) {
     return !!pagePerm[`can_${action}`];
   }, [user, permissions]);
 
+  const updateUser = useCallback((userData) => {
+    localStorage.setItem('user', JSON.stringify(userData));
+    setUser(userData);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, permissions, login, logout, isAuthenticated: !!user, can }}>
+    <AuthContext.Provider value={{ user, permissions, login, logout, updateUser, isAuthenticated: !!user, can }}>
       {children}
     </AuthContext.Provider>
   );

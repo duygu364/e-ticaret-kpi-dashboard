@@ -9,7 +9,7 @@ const ctrl = require('../../controllers/importController');
 
 const upload = multer({
   dest: os.tmpdir(),
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB
   fileFilter(req, file, cb) {
     const allowed = ['.csv', '.xlsx', '.xls', '.json'];
     const ext = path.extname(file.originalname).toLowerCase();

@@ -117,9 +117,19 @@ router.get('/cities', async (req, res, next) => {
  */
 router.get('/date-range', async (req, res, next) => {
   try {
-    const [[row]] = await pool.execute(
-      'SELECT MIN(date) AS date_from, MAX(date) AS date_to FROM kpi_daily_traffic'
-    );
+    const [[row]] = await pool.execute(`
+      SELECT
+        GREATEST(
+          COALESCE((SELECT MIN(date) FROM kpi_daily_traffic), '2000-01-01'),
+          COALESCE((SELECT MIN(date) FROM kpi_daily_sales),   '2000-01-01'),
+          COALESCE((SELECT MIN(date) FROM kpi_daily_ads),     '2000-01-01')
+        ) AS date_from,
+        LEAST(
+          COALESCE((SELECT MAX(date) FROM kpi_daily_traffic), '9999-12-31'),
+          COALESCE((SELECT MAX(date) FROM kpi_daily_sales),   '9999-12-31'),
+          COALESCE((SELECT MAX(date) FROM kpi_daily_ads),     '9999-12-31')
+        ) AS date_to
+    `);
     res.json(success({ date_from: row.date_from, date_to: row.date_to }));
   } catch (err) {
     next(err);

@@ -10,11 +10,12 @@ function requestLogger(req, res, next) {
       const responseTime = Date.now() - start;
       const userId = req.user ? req.user.id : null;
 
-      // request_body'den şifreyi çıkar
+      // request_body'den hassas alanları çıkar
+      const SENSITIVE_FIELDS = ['password', 'currentPassword', 'newPassword', 'token', 'secret'];
       let requestBody = null;
       if (req.body && Object.keys(req.body).length > 0) {
         const sanitized = { ...req.body };
-        delete sanitized.password;
+        for (const field of SENSITIVE_FIELDS) delete sanitized[field];
         requestBody = JSON.stringify(sanitized);
       }
 

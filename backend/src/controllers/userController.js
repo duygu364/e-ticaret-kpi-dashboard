@@ -39,6 +39,16 @@ async function updateUser(req, res, next) {
       return res.status(404).json(error('NOT_FOUND', 'Kullanıcı bulunamadı'));
     }
 
+    const VALID_ROLES    = ['admin', 'marketing', 'ecommerce', 'manager', 'viewer'];
+    const VALID_STATUSES = ['active', 'invited', 'suspended'];
+
+    if (role && !VALID_ROLES.includes(role)) {
+      return res.status(400).json(error('VALIDATION_ERROR', `Geçersiz rol. İzin verilen roller: ${VALID_ROLES.join(', ')}`));
+    }
+    if (status && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json(error('VALIDATION_ERROR', `Geçersiz durum. İzin verilen durumlar: ${VALID_STATUSES.join(', ')}`));
+    }
+
     const updates = {};
     if (role) updates.role = role;
     if (status) updates.status = status;

@@ -43,6 +43,7 @@ const SORT_WHITELIST = ['revenue', 'orders_count', 'items_purchased', 'items_vie
 
 async function getPerformance({ date_from, date_to, brand, category, sort_by = 'revenue', limit = 50 } = {}) {
   const safeSort = SORT_WHITELIST.includes(sort_by) ? sort_by : 'revenue';
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 50), 200);
   const conditions = [];
   const params = [];
 
@@ -74,7 +75,7 @@ async function getPerformance({ date_from, date_to, brand, category, sort_by = '
     ${where}
     GROUP BY item_id, product_name, category, brand
     ORDER BY ${safeSort} DESC
-    LIMIT ${Number(limit)}
+    LIMIT ${safeLimit}
   `;
   const [rows] = await pool.execute(sql, params);
   return rows;

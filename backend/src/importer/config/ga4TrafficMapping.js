@@ -30,7 +30,7 @@ module.exports = {
     { csv: 'deviceCategory',               db: 'device_category',                type: 'string',  required: false },
     { csv: 'city',                         db: 'city',                           type: 'string',  required: false },
     { csv: 'landingPagePlusQueryString',   db: 'landing_page',                   type: 'string',  required: false },
-    { csv: 'newVsReturning',               db: 'new_vs_returning',               type: 'string',  required: false },
+    { csv: 'newVsReturning',               db: 'new_vs_returning',               type: 'string',  required: false, default: 'unknown' },
     { csv: 'sessions',                     db: 'sessions',                       type: 'int',     required: true  },
     { csv: 'totalUsers',                   db: 'total_users',                    type: 'int',     required: false },
     { csv: 'newUsers',                     db: 'new_users',                      type: 'int',     required: false },

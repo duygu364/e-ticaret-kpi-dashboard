@@ -25,10 +25,11 @@ const SOURCE_LABELS = {
 
 
 async function normalizeChannels() {
-  const [mappings] = await pool.execute('SELECT source, medium, channel_group FROM channel_mapping');
-  for (const m of mappings) {
-    await pool.execute('UPDATE orders SET channel = ? WHERE source = ? AND medium = ?', [m.channel_group, m.source, m.medium]);
-  }
+  await pool.execute(`
+    UPDATE orders o
+    INNER JOIN channel_mapping cm ON o.source = cm.source AND o.medium = cm.medium
+    SET o.channel = cm.channel_group
+  `);
 }
 
 // Mapping config'leri sourceName → config objesi

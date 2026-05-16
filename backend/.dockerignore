@@ -7,3 +7,7 @@ test_*.js
 .git
 .gitignore
 README.md
+uploads/
+*.log
+server.log
+database.sqlite

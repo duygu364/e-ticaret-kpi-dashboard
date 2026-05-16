@@ -85,11 +85,9 @@ async function deleteUser(id) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    // 1. Önce şifre tokenlarını temizle
     await connection.execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [id]);
-    // 2. Denetim loglarını temizle (veritabanı NOT NULL şartı koştuğu için siliyoruz)
     await connection.execute('DELETE FROM audit_logs WHERE user_id = ?', [id]);
-    // 3. Kullanıcıyı sil
+    await connection.execute('DELETE FROM api_logs WHERE user_id = ?', [id]);
     await connection.execute('DELETE FROM users WHERE id = ?', [id]);
     
     await connection.commit();

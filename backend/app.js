@@ -27,7 +27,27 @@ app.use('/assets', express.static(path.join(__dirname, 'src/assets')));
 // ----------------------------------------------------------------
 // Güvenlik + CORS + JSON
 // ----------------------------------------------------------------
-app.use(helmet());
+app.set('trust proxy', 1);
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc:  ["'self'"],
+      styleSrc:   ["'self'", "'unsafe-inline'"],
+      imgSrc:     ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      fontSrc:    ["'self'"],
+      objectSrc:  ["'none'"],
+      frameSrc:   ["'none'"],
+    },
+  },
+  hsts: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true,
+  },
+}));
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173',
   credentials: true,
@@ -51,7 +71,7 @@ app.get('/api/v1/docs/spec', (req, res) => {
       definition: {
         openapi: '3.0.0',
         info: { title: 'Sporthink KPI API', version: '1.0.0', description: 'Sporthink e-ticaret KPI Dashboard API' },
-        servers: [{ url: `http://localhost:${env.app.port}` }],
+        servers: [{ url: process.env.APP_URL || `http://localhost:${env.app.port}` }],
         components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
       },
       apis: ['./app.js', './src/routes/v1/*.js'],
@@ -105,7 +125,20 @@ const loginLimiter = rateLimit({
     error: { code: 'TOO_MANY_REQUESTS', message: 'Çok fazla deneme. 15 dakika bekleyin.' },
   },
 });
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'TOO_MANY_REQUESTS', message: 'Çok fazla deneme. 15 dakika bekleyin.' },
+  },
+});
 app.use('/api/v1/auth/login', loginLimiter);
+app.use('/api/v1/auth/forgot-password', authRateLimiter);
+app.use('/api/v1/auth/setup-password',  authRateLimiter);
+app.use('/api/v1/auth/reset-password',  authRateLimiter);
 app.use('/api/v1/auth', require('./src/routes/v1/auth'));
 
 // ----------------------------------------------------------------

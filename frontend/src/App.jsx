@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { AuthProvider } from './contexts/AuthContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { FilterProvider } from './hooks/useFilters';
@@ -8,22 +8,22 @@ import ProtectedRoute from './components/ui/ProtectedRoute';
 import PublicRoute from './components/ui/PublicRoute';
 import Sidebar from './components/layout/Sidebar';
 
-import Login from './pages/Login';
-import ForgotPassword from './pages/ForgotPassword';
-import SetupPassword from './pages/SetupPassword';
-import Dashboard from './pages/Dashboard';
-import Channels from './pages/Channels';
-import Campaigns from './pages/Campaigns';
-import Traffic from './pages/Traffic';
-import Funnel from './pages/Funnel';
-import Cohort from './pages/Cohort';
-import Products from './pages/Products';
-import Import from './pages/Import';
-import Segments from './pages/Segments';
-import Views from './pages/Views';
-import Export from './pages/Export';
-import Logs from './pages/Logs';
-import Settings from './pages/Settings';
+const Login          = lazy(() => import('./pages/Login'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const SetupPassword  = lazy(() => import('./pages/SetupPassword'));
+const Dashboard      = lazy(() => import('./pages/Dashboard'));
+const Channels       = lazy(() => import('./pages/Channels'));
+const Campaigns      = lazy(() => import('./pages/Campaigns'));
+const Traffic        = lazy(() => import('./pages/Traffic'));
+const Funnel         = lazy(() => import('./pages/Funnel'));
+const Cohort         = lazy(() => import('./pages/Cohort'));
+const Products       = lazy(() => import('./pages/Products'));
+const Import         = lazy(() => import('./pages/Import'));
+const Segments       = lazy(() => import('./pages/Segments'));
+const Views          = lazy(() => import('./pages/Views'));
+const Export         = lazy(() => import('./pages/Export'));
+const Logs           = lazy(() => import('./pages/Logs'));
+const Settings       = lazy(() => import('./pages/Settings'));
 
 // URL ↔ filtre senkronizasyonu — Router içinde çalışmalı
 function UrlSyncWrapper() {
@@ -74,6 +74,7 @@ export default function App() {
       <NotificationProvider>
         <FilterProvider>
           <BrowserRouter>
+            <Suspense fallback={null}>
             <Routes>
               <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
               <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
@@ -101,6 +102,7 @@ export default function App() {
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </FilterProvider>
       </NotificationProvider>
