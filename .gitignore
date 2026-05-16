@@ -37,6 +37,12 @@ database/docker/
 # Claude sistem dosyaları
 .claude/
 
+# Gereksiz dosyalar
+frontend/README.md
+frontend/src/assets/react.svg
+demo_campaigns.csv
+backend/import_all.js
+
 # İç belgeler (geliştirme notları, AI talimatları)
 CLAUDE.md
 DESIGN_BRIEF.md

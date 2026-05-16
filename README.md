@@ -89,13 +89,10 @@ docker-compose up -d
 
 ---
 
-## Kullanıcı Bilgileri (Demo)
+## Demo Girişi
 
-| Rol | E-posta | Şifre |
-|---|---|---|
-| Admin | admin@sporthink.com | 123456 |
-| Pazarlama | dtepekoylu@gmail.com | 123456 |
-| Viewer | viewer@test.com | 123456 |
+Seed scripti çalıştırıldıktan sonra üç farklı rolle giriş yapılabilir: Admin, Pazarlama ve Viewer.
+Kullanıcı bilgileri `database/scripts/seedDatabase.js` içinde tanımlıdır.
 
 ---
 
@@ -103,7 +100,6 @@ docker-compose up -d
 
 ```
 sporthink/
-├── docs/                        # Schema, KPI kuralları, data mapping, API kuralları
 ├── database/
 │   ├── schema/                  # MySQL DDL
 │   ├── fixtures/demo/           # Demo CSV dosyaları + import script
@@ -193,14 +189,6 @@ node database/fixtures/demo/generate_ga4_bulk.js > database/fixtures/demo/ga4_tr
 
 ---
 
-## Dokümantasyon
+## Lisans
 
-| Dosya | İçerik |
-|---|---|
-| `CLAUDE.md` | Mimari kararlar, kodlama standartları, kritik kurallar |
-| `docs/schema.md` | Veritabanı şeması ve ilişkiler |
-| `docs/kpi_rules.md` | KPI formülleri ve hesaplama mantığı |
-| `docs/data_mapping.md` | Import dönüşüm kuralları |
-| `docs/api_rules.md` | API endpoint kuralları ve auth |
-| `process.md` | Tamamlanan geliştirme fazları ve kararlar |
-| `roadmap.md` | Faz planı ve test kriterleri |
+Tüm hakları saklıdır. Bu proje Sporthink'e aittir.
