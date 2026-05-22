@@ -156,9 +156,10 @@ export default function GeneralSettings() {
       const u = res.data?.data?.user;
       if (!u) return;
       setMeData(u);
+      const nameParts = (u.full_name || '').trim().split(' ');
       const initial = {
-        firstName: u.first_name || '',
-        lastName:  u.last_name  || '',
+        firstName: u.first_name || nameParts[0] || '',
+        lastName:  u.last_name  || nameParts.slice(1).join(' ') || '',
         phone:     u.phone      || '',
         jobTitle:  u.job_title  || '',
       };

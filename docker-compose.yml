@@ -9,19 +9,20 @@ services:
       MYSQL_DATABASE: ${DB_NAME:-sporthink}
       MYSQL_USER: ${DB_USER:-sporthink}
       MYSQL_PASSWORD: ${DB_PASSWORD:-sporthinkpass}
+    command: --max_allowed_packet=256M --innodb_buffer_pool_size=256M
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/docker/sporthink_full.sql:/docker-entrypoint-initdb.d/sporthink_full.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 768m
 
   # ── Backend (Node.js / Express) ───────────────────────────────
   backend:

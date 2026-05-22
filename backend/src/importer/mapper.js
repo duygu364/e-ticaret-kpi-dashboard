@@ -12,7 +12,7 @@ function mapRow(row, mapping) {
   const result = {};
   for (const col of mapping.columns) {
     const value = row[col.csv];
-    result[col.db] = value !== undefined ? value : (col.default ?? null);
+    result[col.db] = (value !== undefined && value !== null) ? value : (col.default ?? null);
   }
   return result;
 }

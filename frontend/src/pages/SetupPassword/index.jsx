@@ -37,6 +37,8 @@ export default function SetupPassword() {
     try {
       const res = await setupPassword(token, password);
       setSuccessMsg(res.data?.data?.message || 'Şifreniz başarıyla oluşturuldu.');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
       setTimeout(() => navigate('/login'), 3000);
     } catch (err) {
       const code = err.response?.data?.error?.code;
