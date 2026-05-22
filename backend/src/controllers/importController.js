@@ -54,7 +54,7 @@ function getMapping(sourceTable) {
 }
 
 function getUploadPath(importId, originalName) {
-  const dir = path.join(__dirname, '../../../uploads');
+  const dir = path.join(__dirname, '../../uploads');
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const ext = path.extname(originalName);
   return path.join(dir, `import_${importId}${ext}`);
@@ -92,9 +92,10 @@ async function upload(req, res, next) {
       fileType: ext,
     });
 
-    // Yüklenen dosyayı kalıcı konuma taşı
+    // Yüklenen dosyayı kalıcı konuma taşı (cross-device için copy+delete)
     const destPath = getUploadPath(importId, req.file.originalname);
-    fs.renameSync(req.file.path, destPath);
+    fs.copyFileSync(req.file.path, destPath);
+    fs.unlinkSync(req.file.path);
 
     await auditLog({ userId: req.user.id, action: 'IMPORT_UPLOAD', tableName: 'imports', recordId: importId, newValue: { sourceTable: source_table, filename: req.file.originalname }, ipAddress: req.ip });
 
